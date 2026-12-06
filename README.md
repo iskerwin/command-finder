@@ -70,14 +70,15 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. widget-wrapping plugins last
 | `Ctrl-X` | Run it |
 | `Ctrl-E` | Insert an alias's expansion instead of its name |
 | `Ctrl-Y` | Copy (an alias copies its expansion) |
-| `Ctrl-S` | Cycle the views: All → Aliases → Functions → Commands |
+| `Ctrl-S` | Next view: All → Aliases → Functions → Commands → one view per `@kind` |
+| `Alt-1`…`Alt-9` | Jump to the n-th view |
 | `Ctrl-R` | Toggle the History view |
-| `Ctrl-O` | Open the definition in `$VISUAL` / `$EDITOR` |
+| `Ctrl-O` | Open the definition (or a catalog line's `@source`) in `$VISUAL` / `$EDITOR` |
 | `Ctrl-/` | Toggle the preview |
 
 `command_finder <keywords>` opens the picker with the keywords already typed; `command_finder -h` prints the keys.
 
-The All view is grouped alias → function → command and sorted by name within each group. The History view is sorted by frecency.
+The All view is grouped alias → function → command and sorted by name within each group; lines under an `@kind` come last, in catalog order. The History view is sorted by frecency. Views with no entries are left out.
 
 `cf-doctor` checks the setup (see [Requirements](#requirements)).
 
@@ -102,6 +103,24 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 ```
 
 Functions starting with `_` or containing `::` are treated as internal and never listed. Catalog lines need at least two spaces before the second `#`; the inserted text stops at the first ` <` or ` [` placeholder.
+
+### Catalogs with views
+
+Three comment directives let a catalog list more than shell commands, for example one that another tool writes:
+
+```zsh
+# @kind: Tools
+# mytool export <in> <out>                 # Export a sheet
+# @source: ~/src/mytool/cli.py:42
+# @help: usage: mytool export [-h] in out
+# @help: Writes a new file; never overwrites
+```
+
+- `# @kind: <Name>` puts the catalog lines below it in this file in their own view, a tab after Commands, kept in catalog order; `# @kind:` ends it.
+- `# @source: <path>[:line]` after a catalog line is what `Ctrl-O` opens and the preview names.
+- `# @help: <text>` after a catalog line adds a line to its preview under `[usage]`; repeat it for more.
+
+A blank or any other line ends the entry, so later directives do not attach to it.
 
 ## Configuration
 

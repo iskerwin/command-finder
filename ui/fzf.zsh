@@ -32,16 +32,17 @@ cf::fit() {
   if (( ${(m)#1} > $2 )); then REPLY="${(mr:$2-1:)1}…"; else REPLY=${(mr:$2:)1}; fi
 }
 
-# Input: type \t name \t desc \t detail \t file \t line \t uses \t insert (sorted)
+# Input: type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind (sorted)
 # Output: the same fields + \t display
 # Columns: icon · name · expansion/usage (dim) · description (last, truncated by fzf)
-# fzf only searches display, which holds all three, so each of them is searchable
+# fzf only searches display, which holds all three, so each of them is searchable; a name or expansion cut to fit
+# its column is repeated in full (dim) at the end of the line, mostly off screen, so the cut part stays searchable
 # $1 = uses: history view, the second column shows the selection count and last date
 cf::render() {
   local mode=$1
   local -a rows=( "${(@f)$(cat)}" ) f
   local -i wn=0 wd=0
-  local r name col2 desc
+  local r name col2 desc full
   # Column widths follow the longest value, capped; history entries can be long and do not set the name width
   for r in $rows; do
     f=( "${(@ps:\t:)r}" )
@@ -56,24 +57,27 @@ cf::render() {
 
   for r in $rows; do
     f=( "${(@ps:\t:)r}" )
+    full=''
     cf::fit "$f[2]" $wn; name=$REPLY
+    (( ${(m)#f[2]} > wn )) && full+="  $f[2]"
     cf::render_col2 $mode
     col2=''
+    (( ${(m)#REPLY} > wd )) && full+="  $REPLY"
     (( wd )) && { cf::fit "$REPLY" $wd; col2="  $CF_C[dim]$REPLY$CF_C[reset]"; }
     desc=${f[3]:+$CF_C[fg]$f[3]}
     [[ -z $desc && $f[1] == function ]] && desc="$CF_C[dim]No description"
-    print -r -- "$r"$'\t'"$CF_C[$CF_COLOR[$f[1]]]$CF_ICON[$f[1]]$CF_C[reset]  $CF_C[fg]$name$CF_C[reset]$col2${desc:+  $desc$CF_C[reset]}"
+    print -r -- "$r"$'\t'"$CF_C[$CF_COLOR[$f[1]]]$CF_ICON[$f[1]]$CF_C[reset]  $CF_C[fg]$name$CF_C[reset]$col2${desc:+  $desc$CF_C[reset]}${full:+  $CF_C[dim]$full$CF_C[reset]}"
   done
 }
 
 # Preview card: ▍name › type, source and selection history, description, [section] expansion/usage (highlighted by bat / batcat)
 typeset -g CF_PREVIEW='
-t={1}; name={2}; desc={3}; detail={4}; file={5}; line={6}; uses={7}; ins={8}
+t={1}; name={2}; desc={3}; detail={4}; file={5}; line={6}; uses={7}; ins={8}; kind={9}
 R="\033[0m"; B="\033[1m"; BL="\033[34m"; M="\033[35m"; C="\033[36m"; G="\033[90m"
 hl() { b=$(command -v bat || command -v batcat); if [ -n "$b" ]; then "$b" --language=zsh --style=plain --color=always --paging=never; else cat; fi | sed "s/^/  /"; }
 section() { printf "\n${M}[%s]${R}\n" "$1"; }
 case $t in
-  alias) label=alias ;; function) label=function ;; command) label=command ;; *) label=history ;;
+  alias) label=alias ;; function) label=function ;; command) label=${kind:-command} ;; *) label=history ;;
 esac
 printf "${BL}${B}▍%s${R} ${G}›${R} ${C}%s${R}\n" "$name" "$label"
 [ -n "$file" ] && printf "  ${G}%s:%s${R}\n" "$(printf %s "$file" | sed "s|^$HOME|~|")" "$line"
@@ -82,7 +86,8 @@ printf "${BL}${B}▍%s${R} ${G}›${R} ${C}%s${R}\n" "$name" "$label"
 case $t in
   alias)    section "expands to"; printf "%s\n" "$detail" | hl ;;
   function) [ -n "$detail" ] && { section usage; printf "%s\n" "$detail" | hl; } ;;
-  command)  section inserts; printf "%s\n" "$ins" | hl ;;
+  command)  [ -n "$detail" ] && { section usage; printf "%s\n" "$detail" | tr "\036" "\n" | sed "s/^/  /"; }
+            section inserts; printf "%s\n" "$ins" | hl ;;
 esac
 '
 
@@ -103,32 +108,40 @@ case $ed in
 esac
 '
 
-# $1: temporary directory with one list per view (all / alias / function / command / history)
+# $1: temporary directory with one list per view (view-<name>); the rest: the views, All first and History last
 cf::fzf() {
-  local dir=$1 v
+  local dir=$1 v next
+  local -a views=( "${@[2,-1]}" )
+  (( $#views )) || views=( All History )
   # View tabs in the top border: one label per view, swapped together with the list
-  local -a views=( All Aliases Functions Commands History )
   # cf::group lists one prefix: the title shows the prefix, without tabs
-  for v in $views; do
+  local -i i
+  for (( i = 1; i <= $#views; i++ )); do
+    v=$views[i]
     if [[ -n ${CF_GROUP-} ]]; then
       _ui_fzf_label grn " $CF_ICON[command]  $CF_GROUP"
     else
       _ui_fzf_tabs grn " $CF_ICON[command]  Command Finder" $v $views
     fi
     print -rn -- "$REPLY" > $dir/label-$v
+    # Ctrl-S goes to the next view, skipping History (Ctrl-R toggles it); from History it goes back to All
+    next=${views[i+1]-All}
+    [[ $next == History || $v == History ]] && next=All
+    print -rn -- "$next" > $dir/next-$v
   done
-  # Ctrl-S cycles the type views, Ctrl-R toggles the history view; the prompt records the current view
+  # The prompt records the current view; jump <view> prints the fzf actions that switch to it
   # change-input-label goes last in the colon form, so the label needs no escaping
-  local cycle='case "$FZF_PROMPT" in
-    All*) n=Aliases f=alias ;; Aliases*) n=Functions f=function ;;
-    Functions*) n=Commands f=command ;; *) n=All f=all ;;
-  esac
-  printf "change-prompt(%s ❯ )+reload(cat '"$dir"'/%s)+change-input-label:%s" "$n" "$f" "$(cat '"$dir"'/label-$n)"'
-  local hist='case "$FZF_PROMPT" in
-    History*) n=All f=all ;; *) n=History f=history ;;
-  esac
-  printf "change-prompt(%s ❯ )+reload(cat '"$dir"'/%s)+change-input-label:%s" "$n" "$f" "$(cat '"$dir"'/label-$n)"'
-  _ui_fzf_keys blu '↵' Insert '^X' Run '^E' Expand '^Y' Copy '^S' Type '^R' History
+  # (❯ goes in as an argument: some sh printf builtins mangle multibyte text in the format)
+  print -r -- 'printf "change-prompt(%s %s )+reload(cat \"%s/view-%s\")+change-input-label:%s" "$1" "❯" "$2" "$1" "$(cat "$2/label-$1")"' > $dir/jump
+  local cur='"${FZF_PROMPT%% ❯*}"'
+  local cycle="sh '$dir/jump' \"\$(cat '$dir'/next-$cur)\" '$dir'"
+  local hist="case \"\$FZF_PROMPT\" in History*) n=All ;; *) n=History ;; esac; sh '$dir/jump' \"\$n\" '$dir'"
+  # Alt-<n> jumps to the n-th view
+  local -a jumps
+  for (( i = 1; i <= $#views && i <= 9; i++ )); do
+    jumps+=( --bind="alt-${i}:transform:sh '$dir/jump' '$views[i]' '$dir'" )
+  done
+  _ui_fzf_keys blu '↵' Insert '^X' Run '^E' Expand '^Y' Copy '^S' View '⌥1-9' Jump '^R' History
   local keys=$REPLY
   _ui_fzf_keys cyn '^O' Source '^/' Hide
   local pkeys=$REPLY
@@ -143,11 +156,12 @@ cf::fzf() {
     --preview-label="$pkeys" \
     --prompt='All ❯ ' \
     --query="${CF_QUERY-}" \
-    --delimiter=$'\t' --with-nth=9 \
+    --delimiter=$'\t' --with-nth=10 \
     --tiebreak=begin,index \
     --expect=ctrl-e,ctrl-y,ctrl-x \
     --bind="ctrl-s:transform:$cycle" \
     --bind="ctrl-r:transform:$hist" \
+    "${jumps[@]}" \
     --bind="ctrl-o:execute:$CF_OPEN" \
     --preview="$CF_PREVIEW" \
     --preview-window='right,45%,wrap,<100(down,45%,wrap)' \

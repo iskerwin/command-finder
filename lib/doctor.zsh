@@ -88,10 +88,15 @@ cf-doctor() {
   done
   (( ${#CF_PATHS} )) || { _ui_warn "CF_PATHS is empty: nothing to list"; (( ++bad )); }
   if (( $+functions[cf::collect] )); then
-    local -A count
-    local t
-    for t in ${(f)"$(cf::collect 2>/dev/null | cut -f4)"}; do (( ++count[$t] )); done
+    local -A count kinds
+    local t k
+    # zsh runs the last command of a pipeline in this shell, so the counts survive the loop
+    cf::collect 2>/dev/null | cut -f4,12 | while IFS=$'\t' read -r t k; do
+      (( ++count[$t] ))
+      [[ -n $k ]] && (( ++kinds[$k] ))
+    done
     _ui_hint "found ${count[alias]:-0} aliases, ${count[function]:-0} functions, ${count[command]:-0} catalog lines, ${count[history]:-0} history-only entries"
+    for k in ${(ko)kinds}; do _ui_hint "  @kind $k: $kinds[$k] catalog lines (its own view)"; done
   fi
 
   _ui_sect key

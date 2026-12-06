@@ -71,7 +71,7 @@ cf::source_alias() { row alias yal '' x '' 1; row alias Bal '' x '' 2; }
 cf::source_function() { row function bfn '' bfn '' 3; row function afn '' afn '' 4; }
 cf::source_command() { row command Ctrl-a '' '' '' 5; row command zcmd '' '' '' 6; row command acmd '' '' '' 7; }
 cf::render() { cat; }
-cf::fzf() { cut -f2 > "$tmp/all"; cut -f2 "$1/history" > "$tmp/history"; }
+cf::fzf() { cut -f2 > "$tmp/all"; cut -f2 "$1/view-History" > "$tmp/history"; }
 command_finder
 assert 'all view order' 'Bal yal afn bfn acmd zcmd Ctrl-a' "${(j: :)${(f)$(<$tmp/all)}}"
 assert 'history view order' 'bfn yal zcmd' "${(j: :)${(f)$(<$tmp/history)}}"
@@ -123,4 +123,68 @@ out2=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $co
 assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  4 \*.zsh')"
 assert 'cf::files always lists cf-doctor' 1 "$(CF_PATHS=( $tmp/none ) CF_OWN_FILES=$here/lib/doctor.zsh; cf::files | grep -c '/lib/doctor.zsh$')"
 assert 'cf-doctor: missing CF_PATHS entry is flagged' 1 "$(print -r -- $out | grep -c 'missing  does not exist')"
+# Catalog directives: @kind gives the lines below it a view, @source and @help attach to the line above
+unfunction cf::collect cf::render cf::fzf
+source $here/sources/command.zsh
+source $here/ui/fzf.zsh
+source $here/core.zsh
+# A name cut to fit its column is repeated in full at the end of the display, so the cut part stays searchable
+out=$(print -r -- $'command\tdevice-ledger export [--draft] <a>\tTo the sheet\t\t\t\t\tdevice-ledger export \t' | cf::render)
+assert 'cut name: shown cut' 1 "$(print -r -- ${out##*$'\t'} | grep -c 'device-ledger expor…')"
+assert 'cut name: full name searchable' 1 "$(print -r -- ${out##*$'\t'} | grep -c 'device-ledger export \[--draft\] <a>')"
+out=$(print -r -- $'command\tgit log\tShow commits\t\t\t\t\tgit log\t' | cf::render)
+assert 'short name: not repeated' 1 "$(print -r -- ${out##*$'\t'} | grep -o 'git log' | wc -l | tr -d ' ')"
+mkdir -p $tmp/cat
+cat > $tmp/cat/catalog.zsh <<'EOF'
+# git log -20  # Show commits
+
+# @kind: Skills
+# claude "/zz-office "  # Office documents
+# @source: ~/skills/office/SKILL.md
+# @help: Tables, contracts
+# @help:   and notices
+# claude "/ppt "  # Slides
+# @kind:
+# make test  # Run the tests
+
+# @help: not attached
+EOF
+CF_PATHS=( $tmp/cat )
+local -a rows=( ${(f)"$(cf::source_command)"} )
+assert 'catalog: four lines' 4 $#rows
+local -a f=( "${(@ps:\x1f:)rows[2]}" )
+assert '@kind sets the view' Skills "$f[7]"
+assert '@source sets the file' "$HOME/skills/office/SKILL.md" "$f[5]"
+assert '@source without a line number opens line 1' 1 "$f[6]"
+assert '@help lines are joined with \x1e, indentation kept' $'Tables, contracts\x1e  and notices' "$f[4]"
+f=( "${(@ps:\x1f:)rows[3]}" )
+assert '@kind carries to the next line' Skills "$f[7]"
+assert 'no @source: the catalog file' "$tmp/cat/catalog.zsh" "$f[5]"
+f=( "${(@ps:\x1f:)rows[4]}" )
+assert 'an empty @kind ends it' '' "$f[7]"
+assert '@help after a blank line is not attached' '' "$f[4]"
+assert 'plain catalog line: no kind' '' "${${(@ps:\x1f:)rows[1]}[7]}"
+
+# Views: All, the type views with entries, one per kind in catalog order, History.
+# Ctrl-S goes to the next view (History back to All), Alt-<n> to the n-th; jump prints the fzf actions.
+cf::history_scores() { :; }
+cf::source_alias() { :; }
+cf::source_function() { :; }
+cf::render() { cat; }
+fzf() { :; }
+_ui_fzf_tabs() { REPLY="[$3]"; }
+functions -c cf::fzf cf_fzf_real   # copy the parsed function: re-parsing $functions text would double-encode ❯
+cf::fzf() { print -r -- "${@[2,-1]}" > $tmp/views; cut -f2 $1/view-Skills > $tmp/skills; cf_fzf_real "$@"; command cp -f $1/jump $1/next-* $1/label-* $tmp/cat/; }
+command_finder
+assert 'views' 'All Commands Skills History' "$(<$tmp/views)"
+assert 'Skills view keeps catalog order' $'claude "/zz-office "\nclaude "/ppt "' "$(<$tmp/skills)"
+assert 'Ctrl-S: Commands → Skills' Skills "$(<$tmp/cat/next-Commands)"
+assert 'Ctrl-S: last view before History → All' All "$(<$tmp/cat/next-Skills)"
+assert 'Ctrl-S: History → All' All "$(<$tmp/cat/next-History)"
+assert 'jump prints the switch actions' "change-prompt(Skills ❯ )+reload(cat \"$tmp/cat/view-Skills\")+change-input-label:[Skills]" "$(sh $tmp/cat/jump Skills $tmp/cat)"
+unfunction fzf
+# cf-doctor counts each @kind
+out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $tmp/cat 2>&1 </dev/null || true)
+assert 'cf-doctor: catalog lines' 1 "$(print -r -- $out | grep -c '4 catalog lines')"
+assert 'cf-doctor: per kind' 1 "$(print -r -- $out | grep -c '@kind Skills: 2 catalog lines')"
 builtin print -r -- "$passed passed"

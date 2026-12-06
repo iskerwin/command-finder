@@ -70,14 +70,15 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. 包装 widget 的插件放最�
 | `Ctrl-X` | 直接执行 |
 | `Ctrl-E` | 插入 alias 展开后的内容而不是名字 |
 | `Ctrl-Y` | 复制（alias 复制展开后的内容） |
-| `Ctrl-S` | 切换视图：All → Aliases → Functions → Commands |
+| `Ctrl-S` | 下一个视图：All → Aliases → Functions → Commands → 每个 `@kind` 一个视图 |
+| `Alt-1`…`Alt-9` | 跳到第 n 个视图 |
 | `Ctrl-R` | 切换到 History 视图 |
-| `Ctrl-O` | 在 `$VISUAL` / `$EDITOR` 中打开定义处 |
+| `Ctrl-O` | 在 `$VISUAL` / `$EDITOR` 中打开定义处（目录行有 `@source` 时打开它） |
 | `Ctrl-/` | 显示或隐藏预览 |
 
 `command_finder <关键词>` 打开时已填好搜索词；`command_finder -h` 列出按键。
 
-All 视图按 alias → 函数 → 命令分组，组内按名字排序。History 视图按热度排序。
+All 视图按 alias → 函数 → 命令分组，组内按名字排序；`@kind` 下的目录行排在最后，保持目录里的顺序。History 视图按热度排序。没有条目的视图不显示。
 
 `cf-doctor` 检查环境（见[依赖](#依赖)）。
 
@@ -102,6 +103,24 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 ```
 
 以 `_` 开头或包含 `::` 的函数视为内部函数，从不列出。目录行在第二个 `#` 前至少要有两个空格；插入的文本到第一个 ` <` 或 ` [` 占位符为止。
+
+### 带视图的目录
+
+三个注释指令让目录能列出 shell 命令以外的东西，比如由其他工具生成的目录：
+
+```zsh
+# @kind: Tools
+# mytool export <in> <out>                 # Export a sheet
+# @source: ~/src/mytool/cli.py:42
+# @help: usage: mytool export [-h] in out
+# @help: Writes a new file; never overwrites
+```
+
+- `# @kind: <名字>`：本文件中它下面的目录行单独成一个视图（排在 Commands 之后的标签），保持目录里的顺序；`# @kind:` 结束。
+- `# @source: <路径>[:行号]`：写在目录行之后，`Ctrl-O` 打开它，预览里也显示它。
+- `# @help: <文字>`：写在目录行之后，在预览的 `[usage]` 下加一行；多行就写多次。
+
+空行或其他任何行都会结束这一条，之后的指令不再附到它上面。
 
 ## 配置
 

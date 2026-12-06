@@ -3,17 +3,20 @@
 (( ${+CF_HISTORY_ONLY_MAX} )) || typeset -gi CF_HISTORY_ONLY_MAX=50
 
 # Merge all sources; command_finder sorts them per view
-# Output: score \t order \t key \t type \t name \t desc \t detail \t file \t line \t uses \t insert
+# Output: score \t order \t key \t type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind
+# - kind: the view of a catalog line set by "# @kind:" (empty: Commands); detail of a catalog line is its @help lines
 # - score: frecency from the selection history, 0 if never selected; order: alias 1 / function 2 / command 3 / history 4
-# - key: lowercase name; key notes such as Ctrl-] get a ~ prefix so they sort last in their group
+# - key: lowercase name; key notes such as Ctrl-] get a ~ prefix so they sort last in their group;
+#   @kind lines get ~~<sequence>, keeping their catalog order
 # - history entries that match no alias/function/command (e.g. with arguments) are listed separately, at most CF_HISTORY_ONLY_MAX
 # - a catalog line that inserts exactly an alias or function name is a duplicate and is skipped
 cf::collect() {
   setopt localoptions extendedglob
   zmodload -F zsh/datetime b:strftime
   local -A score uses known
+  local -i seq=0
   local -A order=( alias 1 function 2 command 3 history 4 )
-  local n s c l d t name desc detail file line ins key
+  local n s c l d t name desc detail file line kind ins key
 
   cf::history_scores | while IFS=$CF_SEP read -r n s c l; do
     score[$n]=$s
@@ -27,7 +30,7 @@ cf::collect() {
 
   {
     { cf::source_alias; cf::source_function; cf::source_command } |
-    while IFS=$CF_SEP read -r t name desc detail file line; do
+    while IFS=$CF_SEP read -r t name desc detail file line kind; do
       case $t in
         command)
           # Insert up to a [ or < placeholder (preceded by whitespace, so 'ether[20:2]' is kept); leave a space if arguments were cut
@@ -44,12 +47,14 @@ cf::collect() {
       known[$name]=1
       key=${(L)name}
       [[ $name == Ctrl-* ]] && key="~$key"
-      print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"
+      # lines under "# @kind:" keep their catalog order (the catalog groups them), after the other commands
+      [[ -n $kind ]] && key="~~${(l:6::0:)$(( ++seq ))}"
+      print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"$'\t'"$kind"
     done
 
     for n in ${(k)score}; do
       (( $+known[$n] )) && continue
-      print -r -- "$score[$n]"$'\t'4$'\t'"${(L)n}"$'\t'history$'\t'"$n"$'\t\t\t\t\t'"$uses[$n]"$'\t'"$n"
+      print -r -- "$score[$n]"$'\t'4$'\t'"${(L)n}"$'\t'history$'\t'"$n"$'\t\t\t\t\t'"$uses[$n]"$'\t'"$n"$'\t'
     done | sort -t $'\t' -k1,1gr | head -n $CF_HISTORY_ONLY_MAX
   }
 }
@@ -67,7 +72,7 @@ command_finder() {
   if [[ ${1-} == (-h|--help) ]]; then
     _ui_usage command_finder '[keywords...]'
     print -r -- '  Pick an alias, documented function or catalog command; the keywords start the search.'
-    print -r -- '  Enter insert · ^X run · ^E expand · ^Y copy · ^S views · ^R history · ^O source · ^/ preview'
+    print -r -- '  Enter insert · ^X run · ^E expand · ^Y copy · ^S next view · Alt-1…9 jump to a view · ^R history · ^O source · ^/ preview'
     print -r -- '  cf-doctor checks the setup.'
     return 0
   fi
@@ -78,9 +83,11 @@ command_finder() {
   local -i in_zle=${+WIDGET}
   (( in_zle )) && zle -R "  loading..."
 
-  # One list per view; Ctrl-S / Ctrl-R reload the matching file
-  # all: aliases, functions and commands (not history-only entries); history: every selected entry
-  local dir t result
+  # One list per view, view-<name>; Ctrl-S / Ctrl-R / Alt-<n> reload the matching file
+  # All: aliases, functions and commands (not history-only entries); History: every selected entry;
+  # Aliases / Functions / Commands by type, then one view per "# @kind:" in catalog order. Empty views are left out.
+  local dir t k result
+  local -a views kinds
   dir=$(mktemp -d) || return 1
   {
   cf::collect > $dir/rows || { _ui_err 'cannot read the command catalog'; return 1; }
@@ -92,14 +99,25 @@ command_finder() {
   # all: grouped alias → function → command, by name within a group (so git-* / net-* stay together)
   # history: selected entries by frecency, ties by type and name
   $CF_AWK -F '\t' '$4 != "history"' $dir/rows |
-    LC_ALL=C sort -s -t $'\t' -k2,2n -k3,3 | cut -f4- | cf::render > $dir/all
+    LC_ALL=C sort -s -t $'\t' -k2,2n -k3,3 | cut -f4- | cf::render > $dir/view-All
   $CF_AWK -F '\t' '$10 != ""' $dir/rows |
-    LC_ALL=C sort -s -t $'\t' -k1,1gr -k2,2n -k3,3 | cut -f4- | cf::render uses > $dir/history
-  for t in alias function command; do
-    $CF_AWK -F '\t' -v t=$t '$1 == t' $dir/all > $dir/$t
+    LC_ALL=C sort -s -t $'\t' -k1,1gr -k2,2n -k3,3 | cut -f4- | cf::render uses > $dir/view-History
+  $CF_AWK -F '\t' '$1 == "alias"' $dir/view-All > $dir/view-Aliases
+  $CF_AWK -F '\t' '$1 == "function"' $dir/view-All > $dir/view-Functions
+  $CF_AWK -F '\t' '$1 == "command" && $9 == ""' $dir/view-All > $dir/view-Commands
+  # kinds in the order their first entry appears in the catalogs
+  kinds=( ${(u)${(f)"$($CF_AWK -F '\t' '$4 == "command" && $12 != "" { print $12 }' $dir/rows)"}} )
+  for k in $kinds; do
+    [[ $k == (All|Aliases|Functions|Commands|History) ]] && continue
+    $CF_AWK -F '\t' -v k=$k '$1 == "command" && $9 == k' $dir/view-All > $dir/view-$k
   done
+  views=( All )
+  for k in Aliases Functions Commands $kinds History; do
+    [[ -s $dir/view-$k && ${views[(Ie)$k]} == 0 ]] && views+=( $k )
+  done
+  (( ${views[(Ie)History]} )) || views+=( History )
 
-  result=$(cf::fzf $dir < $dir/all)
+  result=$(cf::fzf $dir $views < $dir/view-All)
   } always {
     command rm -rf -- "$dir"
   }
