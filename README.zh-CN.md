@@ -75,6 +75,8 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. 包装 widget 的插件放最�
 | `Ctrl-O` | 在 `$VISUAL` / `$EDITOR` 中打开定义处 |
 | `Ctrl-/` | 显示或隐藏预览 |
 
+`command_finder <关键词>` 打开时已填好搜索词；`command_finder -h` 列出按键。
+
 All 视图按 alias → 函数 → 命令分组，组内按名字排序。History 视图按热度排序。
 
 `cf-doctor` 检查环境（见[依赖](#依赖)）。

@@ -97,6 +97,18 @@ print -r -- '#!/bin/sh
 echo "0.44.1 (debian)"' > $oldfzf/fzf; chmod +x $oldfzf/fzf
 assert 'old fzf: message, no widget' 'command-finder: needs fzf 0.58 or newer, found 0.44.1 0' \
     "$(env -u ZSH_UI_DIR PATH=$oldfzf:$PATH zsh -fi -c 'source $1/command-finder.plugin.zsh 2>&1 | cut -d" " -f1-8; source $1/command-finder.plugin.zsh 2>/dev/null; print -r -- ${+widgets[command_finder]}' _ ${here:-$PWD} 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+# command_finder -h prints the keys and opens nothing; keywords become the starting query
+out=$(command_finder -h 2>&1)
+assert 'command_finder -h: usage line' 1 "$(print -r -- $out | grep -c 'command_finder')"
+assert 'command_finder -h: lists the keys' 1 "$(print -r -- $out | grep -c '\^X run')"
+functions[cf_fzf_real]=$functions[cf::fzf]
+cf::fzf() { print -r -- "query=$CF_QUERY" >&2; }
+out=$(command_finder git log 2>&1 || true)
+assert 'command_finder <keywords>: starts the search' 1 "$(print -r -- $out | grep -c '^query=git log$')"
+out=$(CF_QUERY='' command_finder 2>&1 || true)
+assert 'command_finder: a set CF_QUERY (cf::group) wins' 1 "$(print -r -- $out | grep -c '^query=$')"
+functions[cf::fzf]=$functions[cf_fzf_real]; unfunction cf_fzf_real
+
 # cf-doctor: loaded and failing without fzf, passing with a new enough one
 nofzf=$(mktemp -d); command ln -s $commands[zsh] $nofzf/zsh
 out=$(env -u ZSH_UI_DIR PATH=$nofzf HOME=$tmp $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor; print -r -- "rc=$?"' _ ${here:-$PWD} $here/core.zsh 2>&1 </dev/null || true)

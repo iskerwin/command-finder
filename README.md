@@ -75,6 +75,8 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. widget-wrapping plugins last
 | `Ctrl-O` | Open the definition in `$VISUAL` / `$EDITOR` |
 | `Ctrl-/` | Toggle the preview |
 
+`command_finder <keywords>` opens the picker with the keywords already typed; `command_finder -h` prints the keys.
+
 The All view is grouped alias → function → command and sorted by name within each group. The History view is sorted by frecency.
 
 `cf-doctor` checks the setup (see [Requirements](#requirements)).

@@ -64,6 +64,15 @@ cf::group() {
 
 command_finder() {
   emulate -L zsh
+  if [[ ${1-} == (-h|--help) ]]; then
+    _ui_usage command_finder '[keywords...]'
+    print -r -- '  Pick an alias, documented function or catalog command; the keywords start the search.'
+    print -r -- '  Enter insert · ^X run · ^E expand · ^Y copy · ^S views · ^R history · ^O source · ^/ preview'
+    print -r -- '  cf-doctor checks the setup.'
+    return 0
+  fi
+  # Keywords start the search (cf::group sets its own CF_QUERY)
+  local CF_QUERY=${CF_QUERY-${*}}
 
   # $WIDGET only exists inside a zle widget; when run as a command, use print -z
   local -i in_zle=${+WIDGET}
