@@ -71,7 +71,7 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. 包装 widget 的插件放最�
 | `Ctrl-E` | 插入 alias 展开后的内容而不是名字 |
 | `Ctrl-Y` | 复制（alias 复制展开后的内容） |
 | `Ctrl-S` | 下一个视图：All → Aliases → Functions → Commands → 每个 `@kind` 一个视图 |
-| `Alt-1`…`Alt-9` | 跳到第 n 个视图（标签上的小数字） |
+| `Alt-1`…`Alt-9` | 跳到第 n 个视图（标签上的下标数字） |
 | `Ctrl-R` | 切换到 History 视图 |
 | `Ctrl-O` | 在 `$VISUAL` / `$EDITOR` 中打开定义处（目录行有 `@source` 时打开它） |
 | `Ctrl-/` | 显示或隐藏预览 |

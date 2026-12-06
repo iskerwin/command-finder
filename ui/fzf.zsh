@@ -115,16 +115,28 @@ cf::fzf() {
   (( $#views )) || views=( All History )
   # View tabs in the top border: one label per view, swapped together with the list
   # cf::group lists one prefix: the title shows the prefix, without tabs
-  # The first nine tabs carry a small number: the n of the Alt-<n> that jumps to them
-  local -i i
-  local -a tabs sup=( ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ )
-  for (( i = 1; i <= $#views; i++ )); do tabs+=( "${sup[i]-}$views[i]" ); done
+  # The first nine tabs carry a subscript number: the n of the Alt-<n> that jumps to them.
+  # When the bar is wider than the terminal (fzf would cut it), the title shrinks to its icon,
+  # then the other tabs to their number (or first letter)
+  local -i i j w=0 short=0
+  local title=" $CF_ICON[command]  Command Finder"
+  local -a tabs shown sub=( ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉ )
+  for (( i = 1; i <= $#views; i++ )); do tabs+=( "$views[i]${sub[i]-}" ); (( w += ${(m)#tabs[i]} + 2 )); done
+  local -i room=$(( ${COLUMNS:-80} - 8 ))
+  (( w + ${(m)#title} + 2 > room )) && title=" $CF_ICON[command] "
+  (( w + ${(m)#title} + 2 > room )) && short=1
   for (( i = 1; i <= $#views; i++ )); do
     v=$views[i]
     if [[ -n ${CF_GROUP-} ]]; then
       _ui_fzf_label grn " $CF_ICON[command]  $CF_GROUP"
     else
-      _ui_fzf_tabs grn " $CF_ICON[command]  Command Finder" $tabs[i] $tabs
+      shown=( $tabs )
+      if (( short )); then
+        for (( j = 1; j <= $#views; j++ )); do
+          (( j == i )) || shown[j]=${sub[j]-${views[j][1]}}
+        done
+      fi
+      _ui_fzf_tabs grn "$title" $shown[i] $shown
     fi
     print -rn -- "$REPLY" > $dir/label-$v
     # Ctrl-S goes to the next view, skipping History (Ctrl-R toggles it); from History it goes back to All

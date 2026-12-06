@@ -181,8 +181,17 @@ assert 'Skills view keeps catalog order' $'claude "/zz-office "\nclaude "/ppt "'
 assert 'Ctrl-S: Commands → Skills' Skills "$(<$tmp/cat/next-Commands)"
 assert 'Ctrl-S: last view before History → All' All "$(<$tmp/cat/next-Skills)"
 assert 'Ctrl-S: History → All' All "$(<$tmp/cat/next-History)"
-assert 'jump prints the switch actions' "change-prompt(Skills ❯ )+reload(cat \"$tmp/cat/view-Skills\")+change-input-label:[³Skills]" "$(sh $tmp/cat/jump Skills $tmp/cat)"
-assert 'tab numbers match Alt-<n>' '[¹All] [⁴History]' "$(<$tmp/cat/label-All) $(<$tmp/cat/label-History)"
+assert 'jump prints the switch actions' "change-prompt(Skills ❯ )+reload(cat \"$tmp/cat/view-Skills\")+change-input-label:[Skills₃]" "$(sh $tmp/cat/jump Skills $tmp/cat)"
+assert 'tab numbers match Alt-<n>' '[All₁] [History₄]' "$(<$tmp/cat/label-All) $(<$tmp/cat/label-History)"
+# A narrow terminal: the title shrinks to its icon, then the other tabs to their number
+_ui_fzf_tabs() { REPLY="$2|$3|${@[4,-1]}"; }
+mkdir -p $tmp/narrow
+COLUMNS=80 cf_fzf_real $tmp/narrow All Aliases Functions Commands Tools Skills History
+assert 'wide enough without the title' " $CF_ICON[command] |All₁|All₁ Aliases₂ Functions₃ Commands₄ Tools₅ Skills₆ History₇" "$(<$tmp/narrow/label-All)"
+COLUMNS=40 cf_fzf_real $tmp/narrow All Aliases Functions Commands Tools Skills History
+assert 'narrow: other tabs show their number' " $CF_ICON[command] |Tools₅|₁ ₂ ₃ ₄ Tools₅ ₆ ₇" "$(<$tmp/narrow/label-Tools)"
+COLUMNS=200 cf_fzf_real $tmp/narrow All History
+assert 'wide: the full title' " $CF_ICON[command]  Command Finder|All₁|All₁ History₂" "$(<$tmp/narrow/label-All)"
 unfunction fzf
 # cf-doctor counts each @kind
 out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $tmp/cat 2>&1 </dev/null || true)

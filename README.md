@@ -71,7 +71,7 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. widget-wrapping plugins last
 | `Ctrl-E` | Insert an alias's expansion instead of its name |
 | `Ctrl-Y` | Copy (an alias copies its expansion) |
 | `Ctrl-S` | Next view: All → Aliases → Functions → Commands → one view per `@kind` |
-| `Alt-1`…`Alt-9` | Jump to the n-th view (the small number on its tab) |
+| `Alt-1`…`Alt-9` | Jump to the n-th view (the subscript number on its tab) |
 | `Ctrl-R` | Toggle the History view |
 | `Ctrl-O` | Open the definition (or a catalog line's `@source`) in `$VISUAL` / `$EDITOR` |
 | `Ctrl-/` | Toggle the preview |
