@@ -115,13 +115,16 @@ cf::fzf() {
   (( $#views )) || views=( All History )
   # View tabs in the top border: one label per view, swapped together with the list
   # cf::group lists one prefix: the title shows the prefix, without tabs
+  # The first nine tabs carry a small number: the n of the Alt-<n> that jumps to them
   local -i i
+  local -a tabs sup=( ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ )
+  for (( i = 1; i <= $#views; i++ )); do tabs+=( "${sup[i]-}$views[i]" ); done
   for (( i = 1; i <= $#views; i++ )); do
     v=$views[i]
     if [[ -n ${CF_GROUP-} ]]; then
       _ui_fzf_label grn " $CF_ICON[command]  $CF_GROUP"
     else
-      _ui_fzf_tabs grn " $CF_ICON[command]  Command Finder" $v $views
+      _ui_fzf_tabs grn " $CF_ICON[command]  Command Finder" $tabs[i] $tabs
     fi
     print -rn -- "$REPLY" > $dir/label-$v
     # Ctrl-S goes to the next view, skipping History (Ctrl-R toggles it); from History it goes back to All
