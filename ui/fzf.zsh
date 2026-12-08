@@ -32,7 +32,7 @@ cf::fit() {
   if (( ${(m)#1} > $2 )); then REPLY="${(mr:$2-1:)1}…"; else REPLY=${(mr:$2:)1}; fi
 }
 
-# Input: type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind (sorted)
+# Input: type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind \t group \t status (sorted)
 # Output: the same fields + \t display
 # Columns: icon · name · expansion/usage (dim) · description (last, truncated by fzf)
 # fzf only searches display, which holds all three, so each of them is searchable; a name or expansion cut to fit
@@ -72,7 +72,7 @@ cf::render() {
 
 # Preview card: ▍name › type, source and selection history, description, [section] expansion/usage (highlighted by bat / batcat)
 typeset -g CF_PREVIEW='
-t={1}; name={2}; desc={3}; detail={4}; file={5}; line={6}; uses={7}; ins={8}; kind={9}
+t={1}; name={2}; desc={3}; detail={4}; file={5}; line={6}; uses={7}; ins={8}; kind={9}; now={11}
 R="\033[0m"; B="\033[1m"; BL="\033[34m"; M="\033[35m"; C="\033[36m"; G="\033[90m"
 hl() { b=$(command -v bat || command -v batcat); if [ -n "$b" ]; then "$b" --language=zsh --style=plain --color=always --paging=never; else cat; fi | sed "s/^/  /"; }
 section() { printf "\n${M}[%s]${R}\n" "$1"; }
@@ -83,6 +83,7 @@ printf "${BL}${B}▍%s${R} ${G}›${R} ${C}%s${R}\n" "$name" "$label"
 [ -n "$file" ] && printf "  ${G}%s:%s${R}\n" "$(printf %s "$file" | sed "s|^$HOME|~|")" "$line"
 [ -n "$uses" ] && printf "  ${G}%s${R}\n" "$uses"
 [ -n "$desc" ] && printf "\n  %s\n" "$desc"
+[ -n "$now" ] && { section now; sh -c "$now" 2>&1 | sed "s/^/  /"; }
 case $t in
   alias)    section "expands to"; printf "%s\n" "$detail" | hl ;;
   function) [ -n "$detail" ] && { section usage; printf "%s\n" "$detail" | hl; } ;;
@@ -114,7 +115,7 @@ cf::fzf() {
   local -a views=( "${@[2,-1]}" )
   (( $#views )) || views=( All History )
   # View tabs in the top border: one label per view, swapped together with the list
-  # cf::group lists one prefix: the title shows the prefix, without tabs
+  # cf::group lists one prefix, cf::tag one tag: the title shows it, without tabs
   # The first nine tabs carry a subscript number: the n of the Alt-<n> that jumps to them.
   # When the bar is wider than the terminal (fzf would cut it), the title shrinks to its icon,
   # then the other tabs to their number (or first letter)
@@ -127,8 +128,8 @@ cf::fzf() {
   (( w + ${(m)#title} + 2 > room )) && short=1
   for (( i = 1; i <= $#views; i++ )); do
     v=$views[i]
-    if [[ -n ${CF_GROUP-} ]]; then
-      _ui_fzf_label grn " $CF_ICON[command]  $CF_GROUP"
+    if [[ -n ${CF_GROUP-}${CF_TAG-} ]]; then
+      _ui_fzf_label grn " $CF_ICON[command]  ${CF_GROUP:-$CF_TAG}"
     else
       shown=( $tabs )
       if (( short )); then
@@ -156,7 +157,7 @@ cf::fzf() {
   for (( i = 1; i <= $#views && i <= 9; i++ )); do
     jumps+=( --bind="alt-${i}:transform:sh '$dir/jump' '$views[i]' '$dir'" )
   done
-  _ui_fzf_keys blu '↵' Insert '^X' Run '^E' Expand '^Y' Copy '^S' View '⌥1-9' Jump '^R' History
+  _ui_fzf_keys blu '↵' ${${CF_RUN:+Run}:-Insert} '^X' Run '^E' Expand '^Y' Copy '^S' View '⌥1-9' Jump '^R' History
   local keys=$REPLY
   _ui_fzf_keys cyn '^O' Source '^/' Hide
   local pkeys=$REPLY
@@ -171,7 +172,7 @@ cf::fzf() {
     --preview-label="$pkeys" \
     --prompt='All ❯ ' \
     --query="${CF_QUERY-}" \
-    --delimiter=$'\t' --with-nth=10 \
+    --delimiter=$'\t' --with-nth=12 \
     --tiebreak=begin,index \
     --expect=ctrl-e,ctrl-y,ctrl-x \
     --bind="ctrl-s:transform:$cycle" \

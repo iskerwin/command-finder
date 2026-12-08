@@ -8,8 +8,11 @@
 #   # @kind: Skills          the catalog lines below it in this file get their own view (tab); "# @kind:" ends it
 #   # @source: <path>[:line] for the catalog line above: what Ctrl-O opens and the preview names
 #   # @help: <text>          for the catalog line above: one preview line under [usage] (indentation kept); repeat for more
+#   # @group: <tag>          for the catalog line above: cf::tag <tag> lists only the lines with this tag
+#   # @status: <command>     for the catalog line above: the preview runs it and shows its output under [now];
+#                            keep it fast, it runs each time the line is highlighted
 #
-# Output: command \x1f command \x1f description \x1f help \x1f file \x1f line \x1f kind
+# Output: command \x1f command \x1f description \x1f help \x1f file \x1f line \x1f kind \x1f group \x1f status
 # help lines are joined with \x1e, since a row is one line
 cf::source_command() {
   local -a files=( ${(f)"$(cf::files)"} )
@@ -18,7 +21,7 @@ cf::source_command() {
   $CF_AWK -v sep=$CF_SEP '
   function flush() {
     if (cmd != "")
-      printf "command%s%s%s%s%s%s%s%s%s%s%s%s\n", sep, cmd, sep, desc, sep, help, sep, file, sep, line, sep, kind
+      printf "command%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n", sep, cmd, sep, desc, sep, help, sep, file, sep, line, sep, kind, sep, group, sep, status
     cmd = ""
   }
   function value(s) {
@@ -39,6 +42,10 @@ cf::source_command() {
     next
   }
 
+  /^#[ \t]*@group:/ { if (cmd != "") group = value($0); next }
+
+  /^#[ \t]*@status:/ { if (cmd != "") status = value($0); next }
+
   /^#[ \t]*@help:/ {
     if (cmd == "") next
     # keep the indentation of the text: drop only the one space after the colon
@@ -54,7 +61,7 @@ cf::source_command() {
     sub(/^[ \t]+/, "", cmd); sub(/[ \t]+$/, "", cmd)
     desc = substr($0, RSTART + RLENGTH)
     sub(/[ \t]+$/, "", desc)
-    help = ""; file = FILENAME; line = FNR
+    help = ""; group = ""; status = ""; file = FILENAME; line = FNR
     next
   }
 

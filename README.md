@@ -90,6 +90,8 @@ The All view is grouped alias → function → command and sorted by name within
 net() { cf::group net "$@"; }
 ```
 
+`cf::tag [--run] <tag> [keywords...]` does the same for the catalog lines tagged `# @group: <tag>` (see below), whatever their names, for example the tools of one repo. With `--run`, Enter runs the selection instead of inserting it: use it when the picker is started by a program outside the line editor, where an inserted command would be lost.
+
 ## Writing entries
 
 ```zsh
@@ -106,7 +108,7 @@ Functions starting with `_` or containing `::` are treated as internal and never
 
 ### Catalogs with views
 
-Three comment directives let a catalog list more than shell commands, for example one that another tool writes:
+Comment directives let a catalog list more than shell commands, for example one that another tool writes:
 
 ```zsh
 # @kind: Tools
@@ -114,11 +116,15 @@ Three comment directives let a catalog list more than shell commands, for exampl
 # @source: ~/src/mytool/cli.py:42
 # @help: usage: mytool export [-h] in out
 # @help: Writes a new file; never overwrites
+# @group: mytools
+# @status: mytool status
 ```
 
 - `# @kind: <Name>` puts the catalog lines below it in this file in their own view, a tab after Commands, kept in catalog order; `# @kind:` ends it.
 - `# @source: <path>[:line]` after a catalog line is what `Ctrl-O` opens and the preview names.
 - `# @help: <text>` after a catalog line adds a line to its preview under `[usage]`; repeat it for more.
+- `# @group: <tag>` after a catalog line tags it for `cf::tag <tag>`.
+- `# @status: <command>` after a catalog line runs the command in the preview and shows its output under `[now]`. It runs each time the line is highlighted, so it must be fast.
 
 A blank or any other line ends the entry, so later directives do not attach to it.
 

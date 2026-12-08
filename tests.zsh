@@ -197,4 +197,44 @@ unfunction fzf
 out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $tmp/cat 2>&1 </dev/null || true)
 assert 'cf-doctor: catalog lines' 1 "$(print -r -- $out | grep -c '4 catalog lines')"
 assert 'cf-doctor: per kind' 1 "$(print -r -- $out | grep -c '@kind Skills: 2 catalog lines')"
+# @group and @status attach to the line above; cf::tag lists only one tag, and --run makes Enter run
+cat > $tmp/cat/tagged.zsh <<'EOF'
+# @kind: Tools
+# tidy  # Tidy files
+# @group: work-tools
+# @status: print tidy-now
+# tidy check  # Check folders
+# @group: work-tools
+# other  # Not tagged
+EOF
+CF_PATHS=( $tmp/cat/tagged.zsh )
+rows=( ${(f)"$(cf::source_command)"} )
+f=( "${(@ps:\x1f:)rows[1]}" )
+assert '@group sets the tag' work-tools "$f[8]"
+assert '@status sets the command' 'print tidy-now' "$f[9]"
+f=( "${(@ps:\x1f:)rows[2]}" )
+assert '@status does not carry to the next line' '' "$f[9]"
+assert 'untagged line: no group' '' "${${(@ps:\x1f:)rows[3]}[8]}"
+cf::render() { cat; }
+cf::fzf() { cut -f2 $1/view-All > $tmp/tagged; print -r -- "${CF_TAG-}|${CF_RUN-}" > $tmp/tagmode; }
+cf::tag work-tools
+assert 'cf::tag lists only the tag' $'tidy\ntidy check' "$(<$tmp/tagged)"
+assert 'cf::tag: Enter inserts' 'work-tools|' "$(<$tmp/tagmode)"
+cf::tag --run work-tools
+assert 'cf::tag --run: Enter runs' 'work-tools|1' "$(<$tmp/tagmode)"
+assert 'cf::tag without a tag: usage, status 2' 2 "$(cf::tag >/dev/null 2>&1 || print $?)"
+command_finder
+assert 'plain command_finder: not filtered, Enter inserts' $'tidy\ntidy check\nother||' "$(<$tmp/tagged)|$(<$tmp/tagmode)"
+# --run outside zle: Enter evals the selection
+cf::fzf() { print -r -- $'\ncommand\tran\t\t\t\t\t\tprint -r -- ran > '"$tmp/ran"' '; }
+cf::history_add() { :; }
+cf::tag --run work-tools
+assert 'cf::tag --run: Enter ran the selection' ran "$(<$tmp/ran)"
+# the status field reaches the preview as {11}; fzf shows the display field
+assert 'preview reads the status field' 1 "$(print -r -- $CF_PREVIEW | grep -c 'now={11}')"
+functions -c cf_fzf_real cf::fzf
+fzf() { print -r -- "$@" > $tmp/fzfargs; }
+cf::tag work-tools
+assert 'fzf shows field 12' 1 "$(tr " " "\n" < $tmp/fzfargs | grep -c -- "^--with-nth=12$")"
+unfunction fzf
 builtin print -r -- "$passed passed"

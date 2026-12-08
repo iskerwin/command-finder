@@ -3,8 +3,9 @@
 (( ${+CF_HISTORY_ONLY_MAX} )) || typeset -gi CF_HISTORY_ONLY_MAX=50
 
 # Merge all sources; command_finder sorts them per view
-# Output: score \t order \t key \t type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind
+# Output: score \t order \t key \t type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind \t group \t status
 # - kind: the view of a catalog line set by "# @kind:" (empty: Commands); detail of a catalog line is its @help lines
+# - group, status: a catalog line's "# @group:" tag and "# @status:" command
 # - score: frecency from the selection history, 0 if never selected; order: alias 1 / function 2 / command 3 / history 4
 # - key: lowercase name; key notes such as Ctrl-] get a ~ prefix so they sort last in their group;
 #   @kind lines get ~~<sequence>, keeping their catalog order
@@ -16,7 +17,7 @@ cf::collect() {
   local -A score uses known
   local -i seq=0
   local -A order=( alias 1 function 2 command 3 history 4 )
-  local n s c l d t name desc detail file line kind ins key
+  local n s c l d t name desc detail file line kind group cmd ins key
 
   cf::history_scores | while IFS=$CF_SEP read -r n s c l; do
     score[$n]=$s
@@ -30,7 +31,7 @@ cf::collect() {
 
   {
     { cf::source_alias; cf::source_function; cf::source_command } |
-    while IFS=$CF_SEP read -r t name desc detail file line kind; do
+    while IFS=$CF_SEP read -r t name desc detail file line kind group cmd; do
       case $t in
         command)
           # Insert up to a [ or < placeholder (preceded by whitespace, so 'ether[20:2]' is kept); leave a space if arguments were cut
@@ -49,12 +50,12 @@ cf::collect() {
       [[ $name == Ctrl-* ]] && key="~$key"
       # lines under "# @kind:" keep their catalog order (the catalog groups them), after the other commands
       [[ -n $kind ]] && key="~~${(l:6::0:)$(( ++seq ))}"
-      print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"$'\t'"$kind"
+      print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"$'\t'"$kind"$'\t'"$group"$'\t'"$cmd"
     done
 
     for n in ${(k)score}; do
       (( $+known[$n] )) && continue
-      print -r -- "$score[$n]"$'\t'4$'\t'"${(L)n}"$'\t'history$'\t'"$n"$'\t\t\t\t\t'"$uses[$n]"$'\t'"$n"$'\t'
+      print -r -- "$score[$n]"$'\t'4$'\t'"${(L)n}"$'\t'history$'\t'"$n"$'\t\t\t\t\t'"$uses[$n]"$'\t'"$n"$'\t\t\t'
     done | sort -t $'\t' -k1,1gr | head -n $CF_HISTORY_ONLY_MAX
   }
 }
@@ -64,6 +65,16 @@ cf::group() {
   # Prefix the keywords (net port → net-port) so name matches rank above description matches
   local q="${(j: :)@[2,-1]}"
   local CF_GROUP=$1 CF_QUERY=${q:+$1-$q}
+  command_finder
+}
+
+# List only the catalog lines tagged "# @group: <tag>", e.g. the tools of one repo. Usage: cf::tag [--run] <tag> [keywords...]
+# --run: Enter runs the selection, for a launcher started outside the line editor (an insert would be lost there)
+cf::tag() {
+  local run=''
+  [[ ${1-} == --run ]] && { run=1; shift }
+  [[ -n ${1-} ]] || { _ui_usage cf::tag '[--run] <tag> [keywords...]'; return 2; }
+  local CF_TAG=$1 CF_RUN=$run CF_QUERY="${(j: :)@[2,-1]}"
   command_finder
 }
 
@@ -94,6 +105,11 @@ command_finder() {
   # cf::group keeps only the <prefix>-* entries
   if [[ -n ${CF_GROUP-} ]]; then
     $CF_AWK -F '\t' -v p="$CF_GROUP-" 'index($5, p) == 1' $dir/rows > $dir/group
+    command mv -f $dir/group $dir/rows
+  fi
+  # cf::tag keeps only the lines with that @group
+  if [[ -n ${CF_TAG-} ]]; then
+    $CF_AWK -F '\t' -v t="$CF_TAG" '$13 == t' $dir/rows > $dir/group
     command mv -f $dir/group $dir/rows
   fi
   # all: grouped alias → function → command, by name within a group (so git-* / net-* stay together)
@@ -132,6 +148,9 @@ command_finder() {
     (( in_zle )) && zle reset-prompt
     return 0
   fi
+
+  # cf::tag --run: Enter runs
+  [[ -n ${CF_RUN-} && -z $key ]] && key=ctrl-x
 
   # alias: Ctrl-E inserts / Ctrl-Y copies the expansion
   [[ $type == alias && $key == ctrl-[ey] ]] && cmd=$detail
