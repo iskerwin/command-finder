@@ -90,7 +90,7 @@ The All view is grouped alias → function → command and sorted by name within
 net() { cf::group net "$@"; }
 ```
 
-`cf::tag [--run] <tag> [keywords...]` does the same for the catalog lines tagged `# @group: <tag>` (see below), whatever their names, for example the tools of one repo. With `--run`, Enter runs the selection instead of inserting it: use it when the picker is started by a program outside the line editor, where an inserted command would be lost.
+`cf::tag [--run] <tag> [keywords...]` does the same for the catalog lines tagged `# @group: <tag>` (see below), whatever their names, for example the tools of one repo. With `--run`, Enter runs the selection instead of inserting it: use it when the picker is started by a program outside the line editor, in a shell of its own. There an insert would be lost with that shell, so Ctrl-E, and Enter on an entry whose arguments were cut (`tidy apply <plan>`), hand the command to the next prompt of the same terminal instead: the plugin's precmd hook puts it on the command line without running it.
 
 ## Writing entries
 

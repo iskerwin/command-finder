@@ -226,10 +226,30 @@ assert 'cf::tag without a tag: usage, status 2' 2 "$(cf::tag >/dev/null 2>&1 || 
 command_finder
 assert 'plain command_finder: not filtered, Enter inserts' $'tidy\ntidy check\nother||' "$(<$tmp/tagged)|$(<$tmp/tagmode)"
 # --run outside zle: Enter evals the selection
-cf::fzf() { print -r -- $'\ncommand\tran\t\t\t\t\t\tprint -r -- ran > '"$tmp/ran"' '; }
+cf::fzf() { print -r -- $'\ncommand\tran\t\t\t\t\t\tprint -r -- ran > '"$tmp/ran"; }
 cf::history_add() { :; }
 cf::tag --run work-tools
 assert 'cf::tag --run: Enter ran the selection' ran "$(<$tmp/ran)"
+# --run outside zle: Ctrl-E, and Enter on an entry whose arguments were cut, hand the command to the next prompt
+TTY=/dev/ttys042
+cf::fzf() { print -r -- $'ctrl-e\ncommand\ttidy find\t\t\t\t\t\ttidy find'; }
+cf::tag --run work-tools
+assert 'Ctrl-E hands off, per terminal' 'tidy find' "$(<$XDG_STATE_HOME/command-finder/handoff-_dev_ttys042)"
+cf::fzf() { print -r -- $'\ncommand\tneeds\t\t\t\t\t\ttidy apply '; }
+command rm -f $tmp/ran
+cf::tag --run work-tools
+assert 'Enter on a cut entry hands off, keeping the space' 'tidy apply ' "$(<$(cf::handoff_file))"
+assert 'nothing ran' 1 "$([[ -e $tmp/ran ]] || print 1)"
+print() { [[ $1 == -z ]] && builtin print -r -- "${@[3,-1]}" > $tmp/pushed || builtin print "$@"; }
+cf::take_handoff
+unfunction print
+assert 'the next prompt gets it on the command line' 'tidy apply ' "$(<$tmp/pushed)"
+assert 'and the handoff is used once' 1 "$([[ -e $(cf::handoff_file) ]] || print 1)"
+command rm -f $tmp/pushed
+cf::take_handoff
+assert 'no handoff: nothing pushed' 1 "$([[ -e $tmp/pushed ]] || print 1)"
+TTY=/dev/ttys043
+assert 'another terminal has its own file' "$XDG_STATE_HOME/command-finder/handoff-_dev_ttys043" "$(cf::handoff_file)"
 # the status field reaches the preview as {11}; fzf shows the display field
 assert 'preview reads the status field' 1 "$(print -r -- $CF_PREVIEW | grep -c 'now={11}')"
 functions -c cf_fzf_real cf::fzf

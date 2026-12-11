@@ -32,6 +32,12 @@ if ! _ui_fzf_since 0.58; then
   return
 fi
 
+# A command picked with Ctrl-E (or one that needs arguments) in a `cf::tag --run` launcher lands on the next prompt
+if [[ -o interactive ]]; then
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd cf::take_handoff
+fi
+
 # Ctrl-G by default; set CF_BINDKEY before sourcing to change it, or CF_BINDKEY='' to bind nothing
 if [[ -o interactive && -n ${CF_BINDKEY-^G} ]]; then
   zle -N command_finder

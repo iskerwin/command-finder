@@ -149,8 +149,8 @@ command_finder() {
     return 0
   fi
 
-  # cf::tag --run: Enter runs
-  [[ -n ${CF_RUN-} && -z $key ]] && key=ctrl-x
+  # cf::tag --run: Enter runs, unless arguments were cut from the entry (it would run without them)
+  [[ -n ${CF_RUN-} && -z $key && $cmd != *' ' ]] && key=ctrl-x
 
   # alias: Ctrl-E inserts / Ctrl-Y copies the expansion
   [[ $type == alias && $key == ctrl-[ey] ]] && cmd=$detail
@@ -175,7 +175,35 @@ command_finder() {
   elif (( in_zle )); then
     LBUFFER+=$cmd
     zle reset-prompt
+  elif [[ -n ${CF_RUN-} ]]; then
+    # started by a program in its own shell: print -z would be lost when that shell exits,
+    # so the next prompt of this terminal takes the command (cf::take_handoff)
+    cf::handoff "$cmd"
   else
     print -z -- "$cmd"
   fi
+}
+
+# The file the next prompt of this terminal reads the handed-off command from
+cf::handoff_file() {
+  print -r -- "${XDG_STATE_HOME:-$HOME/.local/state}/command-finder/handoff-${${TTY:-none}//\//_}"
+}
+
+# Leave a command for the next prompt of this terminal; without a terminal, print it
+cf::handoff() {
+  if [[ -z ${TTY-} ]]; then
+    print -r -- "$1"
+    return
+  fi
+  local f=$(cf::handoff_file)
+  mkdir -p -- ${f:h} && print -rn -- "$1" > $f || { _ui_err 'cannot hand the command to the prompt'; print -r -- "$1"; }
+}
+
+# precmd hook: put a handed-off command on the command line (never runs it)
+cf::take_handoff() {
+  local f=$(cf::handoff_file)
+  [[ -f $f ]] || return 0
+  local cmd=$(<$f)
+  command rm -f -- $f
+  [[ -n $cmd ]] && print -z -- "$cmd"
 }
