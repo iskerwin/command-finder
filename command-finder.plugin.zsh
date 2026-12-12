@@ -18,7 +18,7 @@ fi
 
 () {
   local f
-  for f in sources/history sources/alias sources/function sources/command ui/fzf core; do
+  for f in sources/history sources/alias sources/function sources/command sources/feed ui/fzf core; do
     source "$1/$f.zsh"
   done
 } "${0:A:h}"

@@ -9,9 +9,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y zsh fzf
+        run: sudo apt-get update && sudo apt-get install -y zsh fzf jq
       - if: runner.os == 'macOS'
-        run: brew install fzf
+        run: brew install fzf jq
       - run: zsh -f tests.zsh
       - name: plugin loads
         run: zsh -f -c 'source ./command-finder.plugin.zsh && whence -w command_finder cf::group cf::tag'

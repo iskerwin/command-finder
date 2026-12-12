@@ -15,6 +15,7 @@ source $here/lib/utils.zsh
 source $here/lib/ui-fallback.zsh
 source $here/sources/history.zsh
 source $here/sources/function.zsh
+source $here/sources/feed.zsh
 source $here/core.zsh
 CF_OWN_FILES=''   # fixture scans see only their own files
 XDG_STATE_HOME=$tmp/state
@@ -120,7 +121,7 @@ echo "0.66.0 (brew)"' > $newfzf/fzf; chmod +x $newfzf/fzf
 out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 $3/missing ); source $1/command-finder.plugin.zsh; cf-doctor; print -r -- "rc=$?"' _ ${here:-$PWD} $here/core.zsh $tmp 2>&1 </dev/null || true)
 assert 'cf-doctor with fzf 0.66: exits 0' 1 "$(print -r -- $out | grep -c '^rc=0')"
 out2=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $here/sources 2>&1 </dev/null || true)
-assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  4 \*.zsh')"
+assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  5 \*.zsh')"
 assert 'cf::files always lists cf-doctor' 1 "$(CF_PATHS=( $tmp/none ) CF_OWN_FILES=$here/lib/doctor.zsh; cf::files | grep -c '/lib/doctor.zsh$')"
 assert 'cf-doctor: missing CF_PATHS entry is flagged' 1 "$(print -r -- $out | grep -c 'missing  does not exist')"
 # Catalog directives: @kind gives the lines below it a view, @source and @help attach to the line above
@@ -195,8 +196,8 @@ assert 'wide: the full title' " $CF_ICON[command]  Command Finder|All₁|All₁ 
 unfunction fzf
 # cf-doctor counts each @kind
 out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $tmp/cat 2>&1 </dev/null || true)
-assert 'cf-doctor: catalog lines' 1 "$(print -r -- $out | grep -c '4 catalog lines')"
-assert 'cf-doctor: per kind' 1 "$(print -r -- $out | grep -c '@kind Skills: 2 catalog lines')"
+assert 'cf-doctor: catalog lines' 1 "$(print -r -- $out | grep -c '4 catalog and feed lines')"
+assert 'cf-doctor: per kind' 1 "$(print -r -- $out | grep -c 'view Skills: 2 lines')"
 # @group and @status attach to the line above; cf::tag lists only one tag, and --run makes Enter run
 cat > $tmp/cat/tagged.zsh <<'EOF'
 # @kind: Tools
@@ -255,6 +256,44 @@ assert 'preview reads the status field' 1 "$(print -r -- $CF_PREVIEW | grep -c '
 functions -c cf_fzf_real cf::fzf
 fzf() { print -r -- "$@" > $tmp/fzfargs; }
 cf::tag work-tools
-assert 'fzf shows field 12' 1 "$(tr " " "\n" < $tmp/fzfargs | grep -c -- "^--with-nth=12$")"
+assert 'fzf shows the display field' 1 "$(tr " " "\n" < $tmp/fzfargs | grep -c -- "^--with-nth=13$")"
 unfunction fzf
+
+# CF_SOURCES: JSONL from a file or a command; every field, defaults, and bad lines skipped
+source $here/sources/feed.zsh
+cat > $tmp/feed.jsonl <<'EOF'
+{"name": "tidy inbox", "desc": "Answer what waits", "view": "My Tools", "keywords": ["queue", "待办"], "help": ["usage: tidy inbox", "\tindented"], "source": "~/x/cli.py:42", "group": "work-tools", "status": "tidy status"}
+{"name": "plain"}
+not json
+{"desc": "no name"}
+{"name": "   "}
+{"name": "multi", "help": "a\nb", "source": "/etc/hosts"}
+EOF
+CF_SOURCES=( $tmp/feed.jsonl )
+rows=( ${(f)"$(HOME=/home/u cf::source_feed)"} )
+assert 'feed: bad lines skipped' 3 $#rows
+f=( "${(@ps:\x1f:)rows[1]}" )
+assert 'feed: fields' 'command|tidy inbox|Answer what waits|usage: tidy inbox'$'\x1e''    indented|/home/u/x/cli.py|42|My-Tools|work-tools|tidy status|queue 待办' "${(j:|:)f}"
+f=( "${(@ps:\x1f:)rows[2]}" )
+assert 'feed: defaults' 'command|plain||||||||' "${(j:|:)f}"
+f=( "${(@ps:\x1f:)rows[3]}" )
+assert 'feed: help as a string, source without a line' $'a\x1eb|/etc/hosts|1' "$f[4]|$f[5]|$f[6]"
+print -r -- 'echo '"'"'{"name": "from-cmd", "view": "Cmd"}'"'" > $tmp/feed.sh
+CF_SOURCES=( "sh $tmp/feed.sh" )
+assert 'feed: a command' 'command|from-cmd|||||Cmd|||' "${(j:|:)${(@ps:\x1f:)$(cf::source_feed)}}"
+CF_SOURCES=( $tmp/missing-file )
+assert 'feed: a missing source lists nothing' '' "$(cf::source_feed)"
+# Collected like catalog lines: their own view, and the keywords searchable after the display
+cf::history_scores() { :; }
+cf::source_alias() { :; }
+cf::source_function() { :; }
+cf::source_command() { :; }
+CF_SOURCES=( $tmp/feed.jsonl )
+source $here/ui/fzf.zsh
+cf::fzf() { print -r -- "${@[2,-1]}" > $tmp/views; command cp -f $1/view-My-Tools $tmp/mytools; }
+command_finder
+assert 'feed: views' 'All Commands My-Tools History' "$(<$tmp/views)"
+assert 'feed: keywords searchable in the display' 1 "$(cut -f13 $tmp/mytools | grep -c 'queue 待办')"
+assert 'feed: group for cf::tag' work-tools "$(cut -f10 $tmp/mytools)"
+CF_SOURCES=()
 builtin print -r -- "$passed passed"

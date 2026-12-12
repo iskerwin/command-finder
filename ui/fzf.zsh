@@ -32,11 +32,12 @@ cf::fit() {
   if (( ${(m)#1} > $2 )); then REPLY="${(mr:$2-1:)1}…"; else REPLY=${(mr:$2:)1}; fi
 }
 
-# Input: type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind \t group \t status (sorted)
+# Input: type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind \t group \t status \t keywords (sorted)
 # Output: the same fields + \t display
 # Columns: icon · name · expansion/usage (dim) · description (last, truncated by fzf)
 # fzf only searches display, which holds all three, so each of them is searchable; a name or expansion cut to fit
-# its column is repeated in full (dim) at the end of the line, mostly off screen, so the cut part stays searchable
+# its column is repeated in full (dim) at the end of the line, mostly off screen, so the cut part stays searchable;
+# a CF_SOURCES entry's keywords go there too
 # $1 = uses: history view, the second column shows the selection count and last date
 cf::render() {
   local mode=$1
@@ -63,6 +64,7 @@ cf::render() {
     cf::render_col2 $mode
     col2=''
     (( ${(m)#REPLY} > wd )) && full+="  $REPLY"
+    [[ -n ${f[12]-} ]] && full+="  $f[12]"
     (( wd )) && { cf::fit "$REPLY" $wd; col2="  $CF_C[dim]$REPLY$CF_C[reset]"; }
     desc=${f[3]:+$CF_C[fg]$f[3]}
     [[ -z $desc && $f[1] == function ]] && desc="$CF_C[dim]No description"
@@ -172,7 +174,7 @@ cf::fzf() {
     --preview-label="$pkeys" \
     --prompt='All ❯ ' \
     --query="${CF_QUERY-}" \
-    --delimiter=$'\t' --with-nth=12 \
+    --delimiter=$'\t' --with-nth=13 \
     --tiebreak=begin,index \
     --expect=ctrl-e,ctrl-y,ctrl-x \
     --bind="ctrl-s:transform:$cycle" \

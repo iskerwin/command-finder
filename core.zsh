@@ -3,9 +3,10 @@
 (( ${+CF_HISTORY_ONLY_MAX} )) || typeset -gi CF_HISTORY_ONLY_MAX=50
 
 # Merge all sources; command_finder sorts them per view
-# Output: score \t order \t key \t type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind \t group \t status
+# Output: score \t order \t key \t type \t name \t desc \t detail \t file \t line \t uses \t insert \t kind \t group \t status \t keywords
 # - kind: the view of a catalog line set by "# @kind:" (empty: Commands); detail of a catalog line is its @help lines
 # - group, status: a catalog line's "# @group:" tag and "# @status:" command
+# - CF_SOURCES entries (sources/feed.zsh) are catalog lines too: view is their kind; keywords are searched, not shown
 # - score: frecency from the selection history, 0 if never selected; order: alias 1 / function 2 / command 3 / history 4
 # - key: lowercase name; key notes such as Ctrl-] get a ~ prefix so they sort last in their group;
 #   @kind lines get ~~<sequence>, keeping their catalog order
@@ -17,7 +18,7 @@ cf::collect() {
   local -A score uses known
   local -i seq=0
   local -A order=( alias 1 function 2 command 3 history 4 )
-  local n s c l d t name desc detail file line kind group cmd ins key
+  local n s c l d t name desc detail file line kind group cmd words ins key
 
   cf::history_scores | while IFS=$CF_SEP read -r n s c l; do
     score[$n]=$s
@@ -30,8 +31,8 @@ cf::collect() {
   done
 
   {
-    { cf::source_alias; cf::source_function; cf::source_command } |
-    while IFS=$CF_SEP read -r t name desc detail file line kind group cmd; do
+    { cf::source_alias; cf::source_function; cf::source_command; cf::source_feed } |
+    while IFS=$CF_SEP read -r t name desc detail file line kind group cmd words; do
       case $t in
         command)
           # Insert up to a [ or < placeholder (preceded by whitespace, so 'ether[20:2]' is kept); leave a space if arguments were cut
@@ -50,12 +51,12 @@ cf::collect() {
       [[ $name == Ctrl-* ]] && key="~$key"
       # lines under "# @kind:" keep their catalog order (the catalog groups them), after the other commands
       [[ -n $kind ]] && key="~~${(l:6::0:)$(( ++seq ))}"
-      print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"$'\t'"$kind"$'\t'"$group"$'\t'"$cmd"
+      print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"$'\t'"$kind"$'\t'"$group"$'\t'"$cmd"$'\t'"$words"
     done
 
     for n in ${(k)score}; do
       (( $+known[$n] )) && continue
-      print -r -- "$score[$n]"$'\t'4$'\t'"${(L)n}"$'\t'history$'\t'"$n"$'\t\t\t\t\t'"$uses[$n]"$'\t'"$n"$'\t\t\t'
+      print -r -- "$score[$n]"$'\t'4$'\t'"${(L)n}"$'\t'history$'\t'"$n"$'\t\t\t\t\t'"$uses[$n]"$'\t'"$n"$'\t\t\t\t'
     done | sort -t $'\t' -k1,1gr | head -n $CF_HISTORY_ONLY_MAX
   }
 }

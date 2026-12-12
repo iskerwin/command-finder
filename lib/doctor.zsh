@@ -87,6 +87,22 @@ cf-doctor() {
     fi
   done
   (( ${#CF_PATHS} )) || { _ui_warn "CF_PATHS is empty: nothing to list"; (( ++bad )); }
+  if (( ${#CF_SOURCES} )); then
+    _ui_sect feeds 'CF_SOURCES (JSONL)'
+    if (( ! $+commands[jq] )); then
+      cf::install_hint jq
+      _ui_warn "jq  ${g}reads CF_SOURCES; without it they are skipped${r}  → $REPLY"; (( ++bad ))
+    fi
+    for p in $CF_SOURCES; do
+      if [[ -f $p ]]; then
+        _ui_ok "${p/#$HOME/~}  ${g}${#${(f)"$(<$p)"}} lines${r}"
+      elif (( $+commands[${${(z)p}[1]}] )); then
+        _ui_ok "$p  ${g}command${r}"
+      else
+        _ui_warn "${p/#$HOME/~}  ${g}neither a file nor a command${r}"
+      fi
+    done
+  fi
   if (( $+functions[cf::collect] )); then
     local -A count kinds
     local t k
@@ -95,8 +111,8 @@ cf-doctor() {
       (( ++count[$t] ))
       [[ -n $k ]] && (( ++kinds[$k] ))
     done
-    _ui_hint "found ${count[alias]:-0} aliases, ${count[function]:-0} functions, ${count[command]:-0} catalog lines, ${count[history]:-0} history-only entries"
-    for k in ${(ko)kinds}; do _ui_hint "  @kind $k: $kinds[$k] catalog lines (its own view)"; done
+    _ui_hint "found ${count[alias]:-0} aliases, ${count[function]:-0} functions, ${count[command]:-0} catalog and feed lines, ${count[history]:-0} history-only entries"
+    for k in ${(ko)kinds}; do _ui_hint "  view $k: $kinds[$k] lines (its own tab)"; done
   fi
 
   _ui_sect key

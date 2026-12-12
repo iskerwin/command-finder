@@ -15,11 +15,11 @@
 
 - zsh 5.8+
 - [fzf](https://github.com/junegunn/fzf) 0.58+
-- 可选：[bat](https://github.com/sharkdp/bat)（或 Debian 的 `batcat`）用于高亮预览，[Nerd Font](https://www.nerdfonts.com/) 用于类型图标
+- 可选：[jq](https://jqlang.org) 用于读取 `CF_SOURCES`，[bat](https://github.com/sharkdp/bat)（或 Debian 的 `batcat`）用于高亮预览，[Nerd Font](https://www.nerdfonts.com/) 用于类型图标
 
 没有 fzf 时插件什么都不加载，并在 shell 启动时说明；没有 bat 时预览为纯文本。
 
-运行 `cf-doctor` 一次检查全部：zsh 和 fzf 版本、bat、将使用的剪贴板和编辑器、`CF_PATHS` 每一项及找到的条目数、快捷键是否仍能打开选择器，以及历史文件。即使缺少 fzf 它也会被定义；缺少必需项时以非零状态退出。
+运行 `cf-doctor` 一次检查全部：zsh 和 fzf 版本、bat、将使用的剪贴板和编辑器、`CF_PATHS` 和 `CF_SOURCES` 每一项及找到的条目数、快捷键是否仍能打开选择器，以及历史文件。即使缺少 fzf 它也会被定义；缺少必需项时以非零状态退出。
 
 ## 安装
 
@@ -128,6 +128,19 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 
 空行或其他任何行都会结束这一条，之后的指令不再附到它上面。
 
+### 由其他程序提供的条目
+
+知道自己能做什么的程序，可以把条目写成 JSON Lines 交给 command-finder，不必写目录行。`CF_SOURCES` 的每一项是一个要读的文件，或一个命令（按 shell 词切分，不经 eval），读它的输出；每次打开选择器都会运行，回答慢的程序应写成文件，在这里填文件。每行一条：
+
+```json
+{"name": "mytool export <in> <out>", "desc": "Export a sheet", "view": "Tools", "keywords": ["sheet", "xlsx"], "help": ["usage: mytool export [-h] in out", "Writes a new file; never overwrites"], "source": "~/src/mytool/cli.py:42", "group": "mytools", "status": "mytool status"}
+```
+
+- `name` 必填：列出并插入的文字，和目录行一样在第一个 ` <` 或 ` [` 占位符处截断。
+- `view` 是标签，同 `@kind`（不写就在 Commands）；`help` 是多行组成的列表，或一个用 `\n` 分行的字符串；`source`、`group`、`status` 和同名指令一样。
+- `keywords` 能搜到这一条，但不显示。
+- 不是带 name 的 JSON 对象的行会跳过，不认识的字段忽略。读取需要 [jq](https://jqlang.org)；`cf-doctor` 会逐项检查。
+
 ## 配置
 
 在 source 插件之前设置。
@@ -138,6 +151,7 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 | `CF_FUNCTION_ALL` | 空 | 文件路径的 awk 正则，匹配文件中的公开函数即使没有 `@desc` 也会列出 |
 | `CF_BINDKEY` | `^G` | 打开选择器的按键；为空则不绑定 |
 | `CF_HISTORY_MAX` | `1000` | 在 `${XDG_STATE_HOME:-~/.local/state}/command-finder/history` 中保留的选择记录数 |
+| `CF_SOURCES` | 空 | 提供条目的 JSONL 文件或命令（见上）；需要 jq |
 | `CF_HISTORY_ONLY_MAX` | `50` | 不匹配任何 alias、函数或目录行的历史条目最多显示多少条 |
 
 安装 [zsh-ui](https://github.com/iskerwin/zsh-ui)，command-finder 就会和你的其他工具一样使用 TUI 风格（如截图所示）；没有它时使用朴素的内置样式。复制时依次尝试 `clip-copy`、`pbcopy`、`wl-copy`、`xclip`、`xsel`，最后用 OSC 52。

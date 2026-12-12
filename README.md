@@ -15,11 +15,11 @@ A zsh plugin that turns your own aliases, functions and documented commands into
 
 - zsh 5.8+
 - [fzf](https://github.com/junegunn/fzf) 0.58+
-- Optional: [bat](https://github.com/sharkdp/bat) (or Debian's `batcat`) for highlighted previews, a [Nerd Font](https://www.nerdfonts.com/) for the type icons
+- Optional: [jq](https://jqlang.org) to read `CF_SOURCES`, [bat](https://github.com/sharkdp/bat) (or Debian's `batcat`) for highlighted previews, a [Nerd Font](https://www.nerdfonts.com/) for the type icons
 
 Without fzf the plugin loads nothing and says so when the shell starts; without bat the preview is plain text.
 
-Run `cf-doctor` to check everything at once: zsh and fzf versions, bat, the clipboard and editor it will use, each `CF_PATHS` entry and how many entries it found, whether the key still opens the picker, and the history file. It is defined even when fzf is missing, and exits non-zero when something required is.
+Run `cf-doctor` to check everything at once: zsh and fzf versions, bat, the clipboard and editor it will use, each `CF_PATHS` and `CF_SOURCES` entry and how many entries it found, whether the key still opens the picker, and the history file. It is defined even when fzf is missing, and exits non-zero when something required is.
 
 ## Install
 
@@ -128,6 +128,19 @@ Comment directives let a catalog list more than shell commands, for example one 
 
 A blank or any other line ends the entry, so later directives do not attach to it.
 
+### Entries from other programs
+
+A program that knows what it offers can hand command-finder its entries as JSON Lines instead of writing a catalog. Each entry of `CF_SOURCES` is a file to read, or a command whose output is read (split like shell words, not evaluated); it runs each time the picker opens, so a program that is slow to answer should write a file and name the file here. Each line is one entry:
+
+```json
+{"name": "mytool export <in> <out>", "desc": "Export a sheet", "view": "Tools", "keywords": ["sheet", "xlsx"], "help": ["usage: mytool export [-h] in out", "Writes a new file; never overwrites"], "source": "~/src/mytool/cli.py:42", "group": "mytools", "status": "mytool status"}
+```
+
+- `name` is required: what is listed and inserted, cut at the first ` <` or ` [` placeholder as for catalog lines.
+- `view` is the tab, like `@kind` (none: Commands); `help` is a list of lines or one string with `\n`; `source`, `group` and `status` work as their directives do.
+- `keywords` find the entry in the search without being shown.
+- Lines that are not a JSON object with a name are skipped, and unknown fields are ignored. Reading them needs [jq](https://jqlang.org); `cf-doctor` checks each source.
+
 ## Configuration
 
 Set these before sourcing the plugin.
@@ -135,6 +148,7 @@ Set these before sourcing the plugin.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CF_PATHS` | `~/.zshrc` `~/.config/zsh` | Files and directories to scan (directories: every `*.zsh` below them); `cf-doctor` is always listed |
+| `CF_SOURCES` | empty | JSONL files or commands that supply entries (see above); needs jq |
 | `CF_FUNCTION_ALL` | empty | awk regex of file paths whose public functions are listed even without `@desc` |
 | `CF_BINDKEY` | `^G` | Key that opens the picker; empty binds nothing |
 | `CF_HISTORY_MAX` | `1000` | Selections kept in `${XDG_STATE_HOME:-~/.local/state}/command-finder/history` |
