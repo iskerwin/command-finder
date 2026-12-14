@@ -141,6 +141,15 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 - `keywords` 能搜到这一条，但不显示。
 - 不是带 name 的 JSON 对象的行会跳过，不认识的字段忽略。读取需要 [jq](https://jqlang.org)；`cf-doctor` 会逐项检查。
 
+### 在命令行里逐层选择
+
+`CF_SOURCES` 的文件条目可以提供 `path`（完整命令）、`parent`（上级，根命令留空）和 `options`（每项含 `flag`、`value` 和 `desc`）。
+输入命令后按 Ctrl-G，浏览下一层或未填的选项。以连字符结尾时浏览同前缀命令。回车填入，Esc 取消。
+管道和光标位于行中时只预览。清空命令行后按 Ctrl-G 回到全局搜索。
+
+加载前设置 `CF_HELP_KEY='^[h'` 可用 Alt-H 查看缓存帮助，其他命令保留原按键。
+`CF_FUNCTION_VIEW_FILES` 指定路径正则，匹配的函数同时显示在 `CF_FUNCTION_VIEW` 指定的标签中。
+
 ## 配置
 
 在 source 插件之前设置。

@@ -121,7 +121,7 @@ echo "0.66.0 (brew)"' > $newfzf/fzf; chmod +x $newfzf/fzf
 out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 $3/missing ); source $1/command-finder.plugin.zsh; cf-doctor; print -r -- "rc=$?"' _ ${here:-$PWD} $here/core.zsh $tmp 2>&1 </dev/null || true)
 assert 'cf-doctor with fzf 0.66: exits 0' 1 "$(print -r -- $out | grep -c '^rc=0')"
 out2=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $here/sources 2>&1 </dev/null || true)
-assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  5 \*.zsh')"
+assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  6 \*.zsh')"
 assert 'cf::files always lists cf-doctor' 1 "$(CF_PATHS=( $tmp/none ) CF_OWN_FILES=$here/lib/doctor.zsh; cf::files | grep -c '/lib/doctor.zsh$')"
 assert 'cf-doctor: missing CF_PATHS entry is flagged' 1 "$(print -r -- $out | grep -c 'missing  does not exist')"
 # Catalog directives: @kind gives the lines below it a view, @source and @help attach to the line above
@@ -295,5 +295,54 @@ command_finder
 assert 'feed: views' 'All Commands My-Tools History' "$(<$tmp/views)"
 assert 'feed: keywords searchable in the display' 1 "$(cut -f13 $tmp/mytools | grep -c 'queue 待办')"
 assert 'feed: group for cf::tag' work-tools "$(cut -f10 $tmp/mytools)"
+f=( history old "" "" "" "" "selected once" )
+cf::render_col2 uses
+assert 'history-only entries marked' 'History only · selected once' "$REPLY"
+source $here/sources/context.zsh
+cat > $tmp/context <<'JSON'
+{"name":"demo","path":"demo","parent":"","desc":"tool"}
+{"name":"demo bills","path":"demo bills","parent":"demo","desc":"bills"}
+{"name":"demo bills sort","path":"demo bills sort","parent":"demo bills","help":["usage","example"],"options":[{"flag":"--until","value":"month","desc":"when"},{"flag":"--dry-run","value":"","desc":"preview"}]}
+{"name":"docs-edit","path":"docs-edit","parent":"","help":["edit"],"options":[{"flag":"--kind","value":"","preset":"软件","desc":"software"},{"flag":"--kind","value":"","preset":"bad;id","desc":"invalid"}]}
+JSON
+CF_SOURCES=( $tmp/context )
+cf::context_pick() { cat > $tmp/choices; tail -1 $tmp/choices; }
+cf::history_add() { :; }
+RBUFFER=''
+LBUFFER='demo bi'
+cf::context
+assert 'replace a partial word' 'demo bills ' "$LBUFFER"
+cf::context
+assert 'no repeated prefix' 'demo bills sort ' "$LBUFFER"
+assert 'cached help' $'usage\nexample' "$(cf::context help)"
+LBUFFER+='--until 202611 '
+cf::context
+assert 'preserve value' 'demo bills sort --until 202611 --dry-run ' "$LBUFFER"
+assert 'skip used flag' 1 "$(wc -l < $tmp/choices | tr -d ' ')"
+LBUFFER='demo bills sort "a b" --dr'
+cf::context
+assert 'quoted value' 'demo bills sort "a b" --dry-run ' "$LBUFFER"
+LBUFFER='demo bills sort --until 202611 --dr'
+cf::context
+assert 'complete option after existing value' 'demo bills sort --until 202611 --dry-run ' "$LBUFFER"
+LBUFFER='docs-'
+cf::context
+assert 'prefix family' 'docs-edit ' "$LBUFFER"
+cf::context
+assert 'literal preset' 'docs-edit --kind 软件 ' "$LBUFFER"
+assert 'ignore unsafe preset' 1 "$(wc -l < $tmp/choices | tr -d ' ')"
+for LBUFFER in 'demo | cat' 'demo bills sort --until ' 'demo bills sort "unfinished' 'demo $(false)'; do
+    before=$LBUFFER
+    cf::context
+    assert 'read only' "$before" "$LBUFFER"
+done
+LBUFFER='demo '
+RBUFFER='bills'
+cf::context
+assert 'middle' 'demo bills' "$LBUFFER$RBUFFER"
+RBUFFER=''
+cf::context_pick() { cat >/dev/null; return 130; }
+cf::context
+assert 'cancel' 'demo ' "$LBUFFER"
 CF_SOURCES=()
 builtin print -r -- "$passed passed"

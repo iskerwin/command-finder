@@ -141,6 +141,16 @@ A program that knows what it offers can hand command-finder its entries as JSON 
 - `keywords` find the entry in the search without being shown.
 - Lines that are not a JSON object with a name are skipped, and unknown fields are ignored. Reading them needs [jq](https://jqlang.org); `cf-doctor` checks each source.
 
+### Contextual editing
+
+When a file in `CF_SOURCES` provides `path` (a literal command path), `parent` (empty for the root) and
+`options` (an array of objects with `flag`, `value` and `desc`), Ctrl-G on a command line shows its children or
+unused flags. A trailing hyphen browses a command family. Enter edits the line. Esc preserves it. In a pipeline
+or in the middle of a line the picker is read-only. Clear the line for global search.
+
+Set `CF_HELP_KEY='^[h'` before loading to display cached help with Alt-H. Other commands retain the previous binding.
+Use `CF_FUNCTION_VIEW_FILES` (a path regex) and `CF_FUNCTION_VIEW` (a tab name) to show matching functions in a second view.
+
 ## Configuration
 
 Set these before sourcing the plugin.

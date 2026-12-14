@@ -18,7 +18,7 @@ fi
 
 () {
   local f
-  for f in sources/history sources/alias sources/function sources/command sources/feed ui/fzf core; do
+  for f in sources/history sources/alias sources/function sources/command sources/feed sources/context ui/fzf core; do
     source "$1/$f.zsh"
   done
 } "${0:A:h}"
@@ -42,4 +42,17 @@ fi
 if [[ -o interactive && -n ${CF_BINDKEY-^G} ]]; then
   zle -N command_finder
   bindkey "${CF_BINDKEY-^G}" command_finder
+fi
+
+# Opt in to contextual help. Preserve the existing widget for unrelated commands.
+if [[ -o interactive && -n ${CF_HELP_KEY-} ]]; then
+  () {
+    local binding=$(bindkey "$CF_HELP_KEY")
+    local previous=${binding##* }
+    if [[ $previous != cf::help && $previous != undefined-key ]]; then
+      zle -A "$previous" cf::previous_help
+    fi
+    zle -N cf::help
+    bindkey "$CF_HELP_KEY" cf::help
+  }
 fi

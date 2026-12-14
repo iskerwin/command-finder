@@ -20,6 +20,7 @@ typeset -gA CF_COLOR=( alias orange function green command cyan history purple )
 cf::render_col2() {
   if [[ $1 == uses ]]; then
     REPLY=$f[7]
+    [[ $f[1] == history ]] && REPLY="History only · $REPLY"
   else case $f[1] in
     alias)    REPLY=$f[4] ;;
     function) REPLY=${${f[4]#$f[2]}# } ;;

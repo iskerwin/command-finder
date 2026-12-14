@@ -42,6 +42,9 @@ cf::collect() {
           ;;
         function)
           ins=$name
+          if [[ -n ${CF_FUNCTION_VIEW_FILES-} && $file =~ $CF_FUNCTION_VIEW_FILES ]]; then
+            kind=${CF_FUNCTION_VIEW-}
+          fi
           [[ $detail == "$name "* ]] && ins+=' '
           ;;
         *) ins=$name ;;
@@ -50,7 +53,7 @@ cf::collect() {
       key=${(L)name}
       [[ $name == Ctrl-* ]] && key="~$key"
       # lines under "# @kind:" keep their catalog order (the catalog groups them), after the other commands
-      [[ -n $kind ]] && key="~~${(l:6::0:)$(( ++seq ))}"
+      [[ $t == command && -n $kind ]] && key="~~${(l:6::0:)$(( ++seq ))}"
       print -r -- "${score[$name]:-0}"$'\t'"$order[$t]"$'\t'"$key"$'\t'"$t"$'\t'"$name"$'\t'"$desc"$'\t'"$detail"$'\t'"$file"$'\t'"$line"$'\t'"$uses[$name]"$'\t'"$ins"$'\t'"$kind"$'\t'"$group"$'\t'"$cmd"$'\t'"$words"
     done
 
@@ -93,7 +96,13 @@ command_finder() {
 
   # $WIDGET only exists inside a zle widget; when run as a command, use print -z
   local -i in_zle=${+WIDGET}
-  (( in_zle )) && zle -R "  loading..."
+  if (( in_zle )); then
+    if [[ -z ${CF_GROUP-}${CF_TAG-}$CF_QUERY ]] && cf::context; then
+      zle reset-prompt
+      return 0
+    fi
+    zle -R "  loading..."
+  fi
 
   # One list per view, view-<name>; Ctrl-S / Ctrl-R / Alt-<n> reload the matching file
   # All: aliases, functions and commands (not history-only entries); History: every selected entry;
@@ -124,9 +133,12 @@ command_finder() {
   $CF_AWK -F '\t' '$1 == "command" && $9 == ""' $dir/view-All > $dir/view-Commands
   # kinds in the order their first entry appears in the catalogs
   kinds=( ${(u)${(f)"$($CF_AWK -F '\t' '$4 == "command" && $12 != "" { print $12 }' $dir/rows)"}} )
+  if [[ -n ${CF_FUNCTION_VIEW-} ]] && (( ! ${kinds[(Ie)$CF_FUNCTION_VIEW]} )); then
+    kinds+=( "$CF_FUNCTION_VIEW" )
+  fi
   for k in $kinds; do
     [[ $k == (All|Aliases|Functions|Commands|History) ]] && continue
-    $CF_AWK -F '\t' -v k=$k '$1 == "command" && $9 == k' $dir/view-All > $dir/view-$k
+    $CF_AWK -F '\t' -v k=$k '$9 == k' $dir/view-All > $dir/view-$k
   done
   views=( All )
   for k in Aliases Functions Commands $kinds History; do
