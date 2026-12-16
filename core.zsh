@@ -87,7 +87,7 @@ command_finder() {
   if [[ ${1-} == (-h|--help) ]]; then
     _ui_usage command_finder '[keywords...]'
     print -r -- '  Pick an alias, documented function or catalog command; the keywords start the search.'
-    print -r -- '  Enter insert · ^X run · ^E expand · ^Y copy · ^S next view · Alt-1…9 jump to a view · ^R history · ^O source · ^/ preview'
+    print -r -- '  Enter insert · ^X run · Tab open · ^E expand · ^Y copy · ^S next view · Alt-1…9 jump to a view · ^R history · ^O source · ^/ preview'
     print -r -- '  cf-doctor checks the setup.'
     return 0
   fi
@@ -109,8 +109,15 @@ command_finder() {
   # Aliases / Functions / Commands by type, then one view per "# @kind:" in catalog order. Empty views are left out.
   local dir t k result
   local -a views kinds
+  local map='' effect=''
+  local -a home
   dir=$(mktemp -d) || return 1
   {
+  if (( $#CF_SOURCES && $+commands[jq] )); then
+    cf::feed_raw > $dir/feed
+    local CF_FEED=$dir/feed
+    [[ -z ${CF_GROUP-}${CF_TAG-} ]] && cf::map_read $dir && map=1
+  fi
   cf::collect > $dir/rows || { _ui_err 'cannot read the command catalog'; return 1; }
   # cf::group keeps only the <prefix>-* entries
   if [[ -n ${CF_GROUP-} ]]; then
@@ -146,7 +153,15 @@ command_finder() {
   done
   (( ${views[(Ie)History]} )) || views+=( History )
 
-  result=$(cf::fzf $dir $views < $dir/view-All)
+  if [[ -n $map ]]; then
+    cf::map_views $dir
+    home=( $reply )
+    local CF_HOME=$#home
+  fi
+  result=$(cf::fzf $dir $home $views < $dir/view-All)
+  if [[ -n ${CF_RUN_READ_ONLY-} && -s $dir/nodes ]]; then
+    effect=$($CF_AWK -F '\t' -v c="${${"${(@ps:\t:)${${(@f)result}[2]}}"[8]}% }" '$1 == "e" && $2 == c { print $3; exit }' $dir/nodes)
+  fi
   } always {
     command rm -rf -- "$dir"
   }
@@ -165,6 +180,9 @@ command_finder() {
   # cf::tag --run: Enter runs, unless arguments were cut from the entry (it would run without them)
   [[ -n ${CF_RUN-} && -z $key && $cmd != *' ' ]] && key=ctrl-x
 
+  # CF_RUN_READ_ONLY: only what is known to change nothing, with nothing left to type, is run
+  [[ -n ${CF_RUN_READ_ONLY-} && $key == ctrl-x && ( $effect != read || $cmd == *' ' ) ]] && key=''
+
   # alias: Ctrl-E inserts / Ctrl-Y copies the expansion
   [[ $type == alias && $key == ctrl-[ey] ]] && cmd=$detail
 
@@ -174,7 +192,8 @@ command_finder() {
     return 0
   fi
 
-  cf::history_add "$name" || _ui_warn 'cannot record the selection history'
+  # a tool or an option is a step on the way to a command, not a selection
+  [[ $type == (tool|option) ]] || cf::history_add "$name" || _ui_warn 'cannot record the selection history'
 
   if [[ $key == ctrl-x ]]; then
     # Run: replace the command line and accept it

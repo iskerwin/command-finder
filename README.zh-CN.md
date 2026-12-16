@@ -70,11 +70,13 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. 包装 widget 的插件放最�
 | `Ctrl-X` | 直接执行 |
 | `Ctrl-E` | 插入 alias 展开后的内容而不是名字 |
 | `Ctrl-Y` | 复制（alias 复制展开后的内容） |
-| `Ctrl-S` | 下一个视图：All → Aliases → Functions → Commands → 每个 `@kind` 一个视图 |
+| `Ctrl-S` | 下一个视图：All → Aliases → Functions → Commands → 每个 `@kind` 一个视图；有[工具地图](#工具地图)时在列表和地图之间切换 |
 | `Alt-1`…`Alt-9` | 跳到第 n 个视图（标签上的下标数字） |
 | `Ctrl-R` | 切换到 History 视图 |
 | `Ctrl-O` | 在 `$VISUAL` / `$EDITOR` 中打开定义处（目录行有 `@source` 时打开它） |
 | `Ctrl-/` | 显示或隐藏预览 |
+| `Tab` | 有[工具地图](#工具地图)时：展开工具，再展开命令 |
+| `Alt-←` / `Alt-B` / 没有输入时按 `Backspace` | 有工具地图时：返回上一层 |
 
 `command_finder <关键词>` 打开时已填好搜索词；`command_finder -h` 列出按键。
 
@@ -141,6 +143,22 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 - `keywords` 能搜到这一条，但不显示。
 - 不是带 name 的 JSON 对象的行会跳过，不认识的字段忽略。读取需要 [jq](https://jqlang.org)；`cf-doctor` 会逐项检查。
 
+### 工具地图
+
+条目多时，可以再说明每一条属于哪个工具。选择器打开时仍是全部条目的列表，按 Ctrl-S 切换到地图，再按一次回来。地图里一个工具一行，按领域排列，每个领域一个标签；Tab 展开工具，再展开命令和选项。两边都用 `Alt-<n>` 换标签，输入文字时都会搜索工具和它们下面的命令。
+
+```json
+{"type": "tool", "domain": "Work", "name": "bills", "title": "Expenses", "desc": "sort, pack", "insert": "bills ", "members": ["bills sort", "bills pack"], "keywords": ["invoice"]}
+{"type": "map", "home": "All tools", "other": "Shortcuts", "words": ["expenses"], "synonyms": [["pack", "zip"]], "stop": ["how to"]}
+```
+
+- `members` 是条目、函数或 alias 的名字，Tab 按这个顺序列出；`covers` 也属于这个工具，但只能搜到。`insert` 是回车填入的内容，不写时回车就是展开。`help`、`source` 和条目的一样。
+- 条目写了 `under`（某个命令的 `path`）时，列在那个命令里面。`{"type": "keywords", "name": "net-ip", "keywords": ["address"]}` 给函数或 alias 补搜索词。
+- 不属于任何工具的放在 `other` 标签。没有 `tool` 行时，只有按类型的列表。
+- 中文等不用空格分词的文字，按 `words` 取最长的词切开；`synonyms` 里的词可以互相代替，`stop` 里的词丢掉，所以词序不影响结果。
+
+设 `CF_RUN_READ_ONLY=1` 后，Ctrl-X 只直接运行确定不改东西、也没有参数要填的：写了 `"effect": "read"` 的条目，和工具在 `reads` 里列出的名字。其余改为填到命令行。
+
 ### 在命令行里逐层选择
 
 `CF_SOURCES` 的文件条目可以提供 `path`（完整命令）、`parent`（上级，根命令留空）和 `options`（每项含 `flag`、`value` 和 `desc`）。
@@ -161,6 +179,7 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 | `CF_BINDKEY` | `^G` | 打开选择器的按键；为空则不绑定 |
 | `CF_HISTORY_MAX` | `1000` | 在 `${XDG_STATE_HOME:-~/.local/state}/command-finder/history` 中保留的选择记录数 |
 | `CF_SOURCES` | 空 | 提供条目的 JSONL 文件或命令（见上）；需要 jq |
+| `CF_RUN_READ_ONLY` | 空 | `1`：Ctrl-X 只直接运行声明为只读的（见上） |
 | `CF_HISTORY_ONLY_MAX` | `50` | 不匹配任何 alias、函数或目录行的历史条目最多显示多少条 |
 
 安装 [zsh-ui](https://github.com/iskerwin/zsh-ui)，command-finder 就会和你的其他工具一样使用 TUI 风格（如截图所示）；没有它时使用朴素的内置样式。复制时依次尝试 `clip-copy`、`pbcopy`、`wl-copy`、`xclip`、`xsel`，最后用 OSC 52。

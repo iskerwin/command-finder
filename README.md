@@ -70,11 +70,13 @@ plug "zsh-users/zsh-syntax-highlighting"    # 5. widget-wrapping plugins last
 | `Ctrl-X` | Run it |
 | `Ctrl-E` | Insert an alias's expansion instead of its name |
 | `Ctrl-Y` | Copy (an alias copies its expansion) |
-| `Ctrl-S` | Next view: All → Aliases → Functions → Commands → one view per `@kind` |
+| `Ctrl-S` | Next view: All → Aliases → Functions → Commands → one view per `@kind`; with a [map of tools](#a-map-of-tools), to the map and back |
 | `Alt-1`…`Alt-9` | Jump to the n-th view (the subscript number on its tab) |
 | `Ctrl-R` | Toggle the History view |
 | `Ctrl-O` | Open the definition (or a catalog line's `@source`) in `$VISUAL` / `$EDITOR` |
 | `Ctrl-/` | Toggle the preview |
+| `Tab` | With a [map of tools](#a-map-of-tools): open the tool, then the command |
+| `Alt-←` / `Alt-B` / `Backspace` with nothing typed | With a map: go back |
 
 `command_finder <keywords>` opens the picker with the keywords already typed; `command_finder -h` prints the keys.
 
@@ -141,6 +143,22 @@ A program that knows what it offers can hand command-finder its entries as JSON 
 - `keywords` find the entry in the search without being shown.
 - Lines that are not a JSON object with a name are skipped, and unknown fields are ignored. Reading them needs [jq](https://jqlang.org); `cf-doctor` checks each source.
 
+### A map of tools
+
+With many entries, a feed can also say which tool each one belongs to. The picker still opens on the list of everything; Ctrl-S changes to the map and back. The map has one line per tool, grouped by domain, with a tab for each domain; Tab goes into a tool, then into a command and its options. In both, `Alt-<n>` goes to the other tabs, and typed text searches the tools and everything in them.
+
+```json
+{"type": "tool", "domain": "Work", "name": "bills", "title": "Expenses", "desc": "sort, pack", "insert": "bills ", "members": ["bills sort", "bills pack"], "keywords": ["invoice"]}
+{"type": "map", "home": "All tools", "other": "Shortcuts", "words": ["expenses"], "synonyms": [["pack", "zip"]], "stop": ["how to"]}
+```
+
+- `members` are the names of entries, functions or aliases, in the order Tab lists them. `covers` are owned too, but only found by typing. `insert` is what Enter puts on the command line; without it Enter goes into the tool. `help` and `source` work as for entries.
+- An entry with `under` (a command's `path`) is listed inside that command. `{"type": "keywords", "name": "net-ip", "keywords": ["address"]}` adds search words to a function or alias.
+- What no tool has goes into the `other` tab. Without `tool` lines the picker has only the lists by type.
+- Text in a language without spaces is cut into the `words` (longest first), `synonyms` stand in for each other and `stop` words are dropped, so word order does not matter.
+
+Set `CF_RUN_READ_ONLY=1` to let Ctrl-X run only what is known to change nothing: entries with `"effect": "read"` and the names a tool lists in `reads`, with no argument left to type. Anything else goes on the command line instead.
+
 ### Contextual editing
 
 When a file in `CF_SOURCES` provides `path` (a literal command path), `parent` (empty for the root) and
@@ -159,6 +177,7 @@ Set these before sourcing the plugin.
 |---|---|---|
 | `CF_PATHS` | `~/.zshrc` `~/.config/zsh` | Files and directories to scan (directories: every `*.zsh` below them); `cf-doctor` is always listed |
 | `CF_SOURCES` | empty | JSONL files or commands that supply entries (see above); needs jq |
+| `CF_RUN_READ_ONLY` | empty | `1`: Ctrl-X runs only what is declared read-only (see above) |
 | `CF_FUNCTION_ALL` | empty | awk regex of file paths whose public functions are listed even without `@desc` |
 | `CF_BINDKEY` | `^G` | Key that opens the picker; empty binds nothing |
 | `CF_HISTORY_MAX` | `1000` | Selections kept in `${XDG_STATE_HOME:-~/.local/state}/command-finder/history` |

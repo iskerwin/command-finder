@@ -15,6 +15,7 @@ source $here/lib/utils.zsh
 source $here/lib/ui-fallback.zsh
 source $here/sources/history.zsh
 source $here/sources/function.zsh
+source $here/sources/map.zsh
 source $here/sources/feed.zsh
 source $here/core.zsh
 CF_OWN_FILES=''   # fixture scans see only their own files
@@ -121,7 +122,7 @@ echo "0.66.0 (brew)"' > $newfzf/fzf; chmod +x $newfzf/fzf
 out=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 $3/missing ); source $1/command-finder.plugin.zsh; cf-doctor; print -r -- "rc=$?"' _ ${here:-$PWD} $here/core.zsh $tmp 2>&1 </dev/null || true)
 assert 'cf-doctor with fzf 0.66: exits 0' 1 "$(print -r -- $out | grep -c '^rc=0')"
 out2=$(env -u ZSH_UI_DIR PATH=$newfzf:$PATH HOME=$tmp XDG_STATE_HOME=$tmp/st $commands[zsh] -f -c 'CF_PATHS=( $2 ); source $1/command-finder.plugin.zsh; cf-doctor' _ ${here:-$PWD} $here/sources 2>&1 </dev/null || true)
-assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  6 \*.zsh')"
+assert 'cf-doctor: counts the *.zsh files in a directory' 1 "$(print -r -- $out2 | grep -c 'sources/  7 \*.zsh')"
 assert 'cf::files always lists cf-doctor' 1 "$(CF_PATHS=( $tmp/none ) CF_OWN_FILES=$here/lib/doctor.zsh; cf::files | grep -c '/lib/doctor.zsh$')"
 assert 'cf-doctor: missing CF_PATHS entry is flagged' 1 "$(print -r -- $out | grep -c 'missing  does not exist')"
 # Catalog directives: @kind gives the lines below it a view, @source and @help attach to the line above
@@ -260,6 +261,7 @@ assert 'fzf shows the display field' 1 "$(tr " " "\n" < $tmp/fzfargs | grep -c -
 unfunction fzf
 
 # CF_SOURCES: JSONL from a file or a command; every field, defaults, and bad lines skipped
+source $here/sources/map.zsh
 source $here/sources/feed.zsh
 cat > $tmp/feed.jsonl <<'EOF'
 {"name": "tidy inbox", "desc": "Answer what waits", "view": "My Tools", "keywords": ["queue", "待办"], "help": ["usage: tidy inbox", "\tindented"], "source": "~/x/cli.py:42", "group": "work-tools", "status": "tidy status"}
@@ -344,5 +346,97 @@ RBUFFER=''
 cf::context_pick() { cat >/dev/null; return 130; }
 cf::context
 assert 'cancel' 'demo ' "$LBUFFER"
+# The map: tools by domain, their commands, options, going back, and how typed text is split
+CF_HISTORY_MAX=200
+cat > $tmp/map.jsonl <<'E'
+{"type": "map", "home": "Everything", "other": "Rest", "words": ["发票", "整理"], "synonyms": [["打包", "压缩"]], "stop": ["帮我"]}
+{"type": "tool", "domain": "Work", "name": "bills", "title": "Expenses", "desc": "sort, 打包", "insert": "demo bills ", "members": ["demo bills sort [-n]", "bills-old", "gone"], "keywords": ["票据"], "help": ["sort  files them"]}
+{"type": "tool", "domain": "Net", "name": "net", "title": "Network", "desc": "look", "members": ["net-ip"]}
+{"name": "demo bills sort [-n]", "desc": "打包发票", "path": "demo bills sort", "parent": "demo bills", "effect": "move", "options": [{"flag": "--until", "value": "month", "desc": "to a month"}, {"flag": "--kind", "preset": "软件", "desc": "software"}]}
+{"name": "demo bills", "path": "demo bills", "parent": "demo", "effect": "read"}
+{"name": "bills-old", "desc": "an old name"}
+{"name": "net-ip", "desc": "address", "effect": "read"}
+{"name": "weather", "desc": "today"}
+E
+source $here/sources/map.zsh
+source $here/ui/fzf.zsh
+source $here/core.zsh
+CF_SOURCES=( $tmp/map.jsonl )
+cf::history_scores() { :; }
+command rm -rf $tmp/m
+functions -c cf::fzf cf_fzf_real
+fzf() { builtin print -rl -- "$@" > $tmp/mapargs; }
+cf::fzf() { print -r -- "${@[2,-1]}" > $tmp/views; cf_fzf_real "$@"; command cp -R $1 $tmp/m; }
+command_finder
+assert 'map: its tabs come first' 'Everything Work Net Rest All Commands History' "$(<$tmp/views)"
+assert 'map: home has one line per tool' $'bills\nnet' "$(cut -f2 $tmp/m/view-Everything)"
+assert 'map: a domain has its tools' net "$(cut -f2 $tmp/m/view-Net)"
+assert 'map: a tool has its members in order, missing ones left out' $'demo bills sort [-n]\nbills-old' "$(cut -f2 "$tmp/m/view-Work › bills")"
+assert 'map: what no tool has' $'demo bills\nweather' "$(cut -f2 $tmp/m/view-Rest)"
+assert 'map: typing searches every entry' 'bills net demo bills sort [-n] bills-old net-ip demo bills weather' "${(j: :)${(f)$(cut -f2 $tmp/m/find-Everything)}}"
+assert 'map: Enter on a tool inserts its command' 'demo bills ' "$(head -1 $tmp/m/view-Everything | cut -f8)"
+assert 'map: the picker opens on the list of everything' '--prompt=All ❯ ' "$(grep '^--prompt=' $tmp/mapargs)"
+assert 'map: Ctrl-S goes to the map and comes back' 'Everything Everything All' "$(<$tmp/m/next-All) $(<$tmp/m/next-Commands) $(<$tmp/m/next-Net)"
+alt() {
+  local run="${$(grep "^--bind=alt-$2:" $tmp/mapargs)#*transform:}" at
+  at=${${run#*\'}%%\'*}   # the picker's own directory, gone by now
+  FZF_PROMPT="$1 ❯ " sh -c "${run//$at/$tmp/m}" | sed 's/ ❯.*//'
+}
+assert 'map: Alt-<n> stays in the bar shown' 'change-prompt(Work change-prompt(Commands change-prompt(Work' "$(alt Net 2) $(alt All 2) $(alt 'Work › bills' 2)"
+assert 'map: Alt-<n> without such a tab does nothing' '' "$(alt All 4)"
+assert 'map: typing in the list of everything finds the same' '' "$(diff $tmp/m/find-All $tmp/m/find-Everything)"
+open() { FZF_PROMPT="$1 ❯ " zsh -f $tmp/m/open.zsh $tmp/m "${@[2,-1]}" $1; }
+assert 'map: Tab opens a tool' 1 "$(open Everything tool 'Work › bills' 'demo bills ' | grep -c "^clear-query+change-prompt(Work › bills ❯ )+reload(cat \"$tmp/m/view-Work › bills\")")"
+assert 'map: and remembers where from' Everything "$(<"$tmp/m/up-Work › bills")"
+assert 'map: Tab opens a command' 1 "$(open 'Work › bills' command 'demo bills sort [-n]' 'demo bills sort ' | grep -c 'change-prompt(› demo bills sort ❯ )')"
+assert 'map: its options insert the whole command' $'demo bills sort --until \ndemo bills sort --kind 软件 ' "$(cut -f8 "$tmp/m/view-› demo bills sort")"
+assert 'map: a command with subcommands lists them' 'demo bills sort [-n]' "$(open Rest command 'demo bills' 'demo bills' >/dev/null; cut -f2 "$tmp/m/view-› demo bills")"
+assert 'map: nothing to open, nothing happens' '' "$(open Rest command weather weather)"
+ask() { zsh -f $tmp/m/query.zsh $tmp/m Everything "$1"; print -r -- ${(j: | :)${(f)"$(cut -f2 $tmp/m/found)"}}; }
+assert 'typed: words in any order, synonyms' 'demo bills sort [-n]' "${$(ask 压缩发票)%% |*}"
+assert 'typed: stop words and leftovers go' 'demo bills sort [-n]' "${$(ask 帮我看发票呢)%% |*}"
+assert 'typed: the name comes first' 'net' "${$(ask net)%% |*}"
+assert 'typed: an ASCII word starts a word' '' "$(ask ort | grep -x 'sort')"
+assert 'typed: nothing holds it, fuzzy' 'weather' "${$(ask wthr)%% |*}"
+print -rn -- '' > $tmp/m/found
+assert 'typed: ranked by the script, shown as it is' "reload-sync(cat \"$tmp/m/found\")+search:" "$(sh $tmp/m/change 发票 Work $tmp/m)"
+assert 'typed: a domain also has its commands' 'demo bills sort [-n]' "$(cut -f2 $tmp/m/found | grep demo)"
+assert 'typed: empty again, only the tools' "reload-sync(cat \"$tmp/m/view-Work\")+search:" "$(sh $tmp/m/change '' Work $tmp/m)"
+# A key pressed before the answer is shown: what was typed decides, not the line of the list before it
+ask 打包 > /dev/null
+() {
+  local top="$(head -1 $tmp/m/found)" low="$(sed -n 2p $tmp/m/found)"
+  assert 'answer: a stale line gives way to the best match' $'\n'"$top" "$(cf::map_answer $tmp/m $'打包\n\nstale')"
+  assert 'answer: a line that matches is kept' $'ctrl-y\n'"$low" "$(cf::map_answer $tmp/m $'打包\nctrl-y\n'"$low")"
+  assert 'answer: nothing typed, the line as it is' $'\nany' "$(cf::map_answer $tmp/m $'\n\nany')"
+}
+# under puts an entry inside a command, keywords adds words to a function
+command mkdir -p $tmp/m2
+print -r -- '{"type":"tool","domain":"D","name":"t","title":"T","desc":"d","members":["t new","fn"],"covers":["t new x"]}
+{"name":"t new","desc":"new","path":"t new","parent":"t","options":[]}
+{"name":"t new x","desc":"preset","under":"t new"}
+{"type":"keywords","name":"fn","keywords":["地址"]}' > $tmp/m2/feed
+cf::map_read $tmp/m2
+assert 'map: an entry under a command' $'c\tt new\tt new x' "$(grep '^c.t new' $tmp/m2/nodes)"
+assert 'map: more words for a function' $'fn\t地址' "$(<$tmp/m2/map-more)"
+# CF_RUN_READ_ONLY: Ctrl-X runs what is known to read only; the rest goes on the command line
+CF_RUN_READ_ONLY=1
+print() { if [[ $1 == -z ]]; then inserted=$3; else builtin print "$@"; fi; }
+for spec in 'net-ip|net-ip|' 'demo bills sort|demo bills sort |demo bills sort ' 'weather|weather|weather'; do
+    f=( "${(@s:|:)spec}" )
+    inserted='' ran=''
+    net-ip() { ran=net-ip; }
+    cf::fzf() { builtin print -r -- $'ctrl-x\ncommand\t'"$f[1]"$'\t\t\t\t\t\t'"$f[2]"; }
+    command_finder
+    assert "read only: $f[1]" "$f[3]" "$inserted"
+done
+unset CF_RUN_READ_ONLY
+unfunction print open ask alt net-ip fzf
+functions -c cf_fzf_real cf::fzf
+# Without a map line the picker is as before
+CF_SOURCES=( $tmp/feed.jsonl )
+cf::fzf() { print -r -- "${@[2,-1]}" > $tmp/views; }
+command_finder
+assert 'no map: the lists by type' 'All Commands My-Tools History' "$(<$tmp/views)"
 CF_SOURCES=()
 builtin print -r -- "$passed passed"
