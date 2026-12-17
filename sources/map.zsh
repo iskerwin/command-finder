@@ -11,6 +11,10 @@
 #   {"type": "map", "home": "All tools", "other": "Shortcuts", "words": ["expenses"], "synonyms": [["sort", "tidy"]], "stop": ["how to"]}
 #       home, other: the tab with every tool, and the one with the entries no tool has; words, synonyms and stop:
 #       how text in a language without spaces is split (see cf::query_script)
+#       "intent": {"only": ["只"], "without": ["不"], "look": ["看"], "find": ["找"], "finder": "tidy find"}: words that
+#       say what is wanted of the others. only and without are read with the word after them (「只打包」, 「不打包」, as a
+#       description would say it, with the first word of the list); look and find put commands known to change something
+#       lower, and find puts the finder, a command that finds anything, first
 
 # Every line the sources give, read once per picker (the program of a command source runs once)
 cf::feed_raw() {
@@ -26,7 +30,7 @@ cf::feed_raw() {
 
 # Read the feed lines in $1/feed. Write $1/map-tools (domain, name, title, desc, help, insert, keywords, file, line),
 # $1/map-members (tool, member, - when only searched), $1/map-more (name, keywords), $1/map-names (home, other),
-# $1/words (one a line, synonyms tab-separated, stop words after "-"), $1/nodes (c parent name | o path flag value desc preset | e insert effect). Fails when there is no map.
+# $1/words (one a line, synonyms tab-separated, stop words after "-", intents after "+"), $1/nodes (c parent name | o path flag value desc preset | e insert effect). Fails when there is no map.
 cf::map_read() {
   local dir=$1
   jq -Rr '
@@ -48,7 +52,8 @@ cf::map_read() {
       (["names", (.home // "Tools" | flat | gsub("[/ ]"; "-")), (.other // "Other" | flat | gsub("[/ ]"; "-"))] | join("\t")),
       ((.words // [])[] | "word\t" + flat),
       ((.synonyms // [])[] | "word\t" + (map(flat) | join("\t"))),
-      ((.stop // [])[] | "word\t-\t" + flat)
+      ((.stop // [])[] | "word\t-\t" + flat),
+      ((.intent // {}) | to_entries[] | .key as $kind | .value | (if type == "array" then .[] else . end) | "word\t+\t\($kind)\t" + flat)
     elif (.name | type) == "string" then
       (if (.under // "") != "" then ["node", "c", .under, (.name | flat)] | join("\t") else empty end),
       (if (.path | type) == "string" then
@@ -179,21 +184,29 @@ cf::drill() {
 # first, to <dir>/found. fzf's own matching needs the letters in the order typed, so in a language without spaces 「发票打包」 would miss 「打包 … 发票」: such text is cut into the words the map
 # knows (longest first), a synonym stands in for a word, and stop words and unknown leftovers go once a known word is
 # found. A line has to hold every word; with fewer than three such lines, those that hold some of them follow. An
-# ASCII word matches where a word starts (port is not in export). When nothing matches, fzf's fuzzy search decides.
+# ASCII word matches where a word starts (port is not in export), another not right after the word for "not". An intent (see the top) changes the order: what goes
+# against it loses 4, what is described in those very words gains 4. When nothing matches, fzf's fuzzy search decides.
 cf::query_script() {
   print -r -- "awk=${(qq)CF_AWK}"
   command cat <<'EOF'
 emulate -R zsh
 setopt extendedglob
-local dir=$1 view=$2 text=${(L)3} line token word rest list others
-local -A known stop
-local -a words parts found left groups show
-local -i n
+local dir=$1 view=$2 text=${(L)3} line token word part rest list others
+local -A known stop intent first
+local -a words parts found left groups avoid only verbs
+local -i n skipped look=0 find=0
+local mark marked kind finder
 print -rn -- "$view" > $dir/asked
 list="$dir/find-$view"; [[ -f $list ]] || list="$dir/view-$view"
 while IFS= read -r line; do
   parts=( "${(@ps:\t:)${(L)line}}" )
   if [[ $parts[1] == - ]]; then stop[$parts[2]]=1; continue; fi
+  if [[ $parts[1] == + ]]; then
+    if [[ $parts[2] == finder ]]; then finder=$parts[3]; continue; fi
+    intent[$parts[3]]=$parts[2]
+    : ${first[$parts[2]]:=$parts[3]}
+    continue
+  fi
   for word in $parts; do
     others=${(pj:\x1d:)${(@)parts:#$word}}   # the word typed goes first
     known[$word]=$word${others:+$'\x1d'$others}
@@ -208,26 +221,47 @@ for token in ${=text}; do
 done
 for token in $words; do
   if [[ $token == [[:ascii:]]* ]]; then groups+=( ${known[$token]:-$token} ); continue; fi
-  found=() left=() rest=$token word=""
+  found=() left=() rest=$token word="" mark="" marked="" skipped=0
   while [[ -n $rest ]]; do
     for (( n = $#rest > 12 ? 12 : $#rest; n > 0; n-- )); do
-      (( ${+known[${rest[1,n]}]} || ${+stop[${rest[1,n]}]} )) && break
+      (( ${+known[${rest[1,n]}]} || ${+stop[${rest[1,n]}]} || ${+intent[${rest[1,n]}]} )) && break
     done
-    if (( n == 0 )); then word+=$rest[1]; rest=${rest[2,-1]}; continue; fi
+    if (( n == 0 )); then word+=$marked$rest[1]; rest=${rest[2,-1]}; mark="" marked=""; continue; fi   # 别名: no intent after all
+    part=${rest[1,n]} rest=${rest[n+1,-1]} kind=""
+    (( ${+known[$part]} )) || kind=${intent[$part]-}
+    [[ $kind == look && -n $word ]] && kind=""   # 检查, 调查: right after unknown text it is part of another word
     [[ -n $word ]] && { left+=( $word ); word="" }
-    (( ${+known[${rest[1,n]}]} )) && found+=( ${known[${rest[1,n]}]} )
-    rest=${rest[n+1,-1]}
+    case $kind in
+      only|without) mark=$kind marked=$part; continue ;;
+      look) look=1; verbs+=( $part ); continue ;;
+      find) find=1; verbs+=( $part ); continue ;;
+    esac
+    (( ${+known[$part]} )) || continue
+    part=$known[$part] kind="$first[$mark]${part%%$'\x1d'*}"
+    if [[ $mark == without ]]; then
+      avoid+=( "$kind"$'\x1d'"$part" ); skipped=1
+    else
+      found+=( $part )
+      [[ $mark == only ]] && only+=( $kind )
+    fi
+    mark="" marked=""
   done
+  word+=$marked
   [[ -n $word ]] && left+=( $word )
-  (( $#found )) && groups+=( $found ) || groups+=( $left )
+  if (( $#found )); then groups+=( $found ); elif (( ! skipped )); then groups+=( $left ); fi
 done
-(( $#groups )) || groups=( ${=text} )
-# fields: 2 name, 3 desc, 4 help, 9 view or title, 12 keywords, 14 the tool it belongs to
-LC_ALL=C $awk -F '\t' -v q="${(pj:\x1e:)groups}" '
-  function has(w, t,   at, from) {
-    if (w !~ /^[a-z]/) return index(t, w)
-    for (from = 1; (at = index(substr(t, from), w)) > 0; from += at)
-      if (from + at - 2 < 1 || substr(t, from + at - 2, 1) !~ /[a-z]/) return 1
+if (( ! $#groups && ! $#avoid )); then
+  (( find )) && verbs+=( ${(ok)intent[(R)find]} )
+  (( $#verbs )) && groups=( ${(pj:\x1d:)${(@u)verbs}} ) || groups=( ${=text} )
+fi
+# fields: 2 name, 3 desc, 4 help, 8 what it inserts, 9 view or title, 12 keywords, 14 the tool it belongs to. A tool's
+# keywords are those of all its commands, so there they only find it: the command that has the word goes first
+LC_ALL=C $awk -F '\t' -v q="${(pj:\x1e:)groups}" -v away="${(pj:\x1e:)avoid}" -v exact="${(pj:\x1e:)only}" -v neg="${first[without]-}" -v mild=$(( look || find )) -v finder="${${(M)find:#1}:+$finder}" '
+  function has(w, t,   at, from, at0) {
+    for (from = 1; (at = index(substr(t, from), w)) > 0; from += at) {
+      at0 = from + at - 1
+      if (w ~ /^[a-z]/ ? at0 < 2 || substr(t, at0 - 1, 1) !~ /[a-z]/ : at0 < 4 || !(substr(t, at0 - 3, 3) in without)) return 1
+    }
     return 0
   }
   function one(g,   k, w, m, s) {
@@ -239,14 +273,27 @@ LC_ALL=C $awk -F '\t' -v q="${(pj:\x1e:)groups}" '
     }
     return s ? s + (has(w[1], head) > 0) : 0
   }
-  BEGIN { n = split(q, group, "\036") }
+  function against(g,   k, w, m) {
+    m = split(g, w, "\035")
+    if (index(all, w[1])) return 4
+    for (k = 2; k <= m; k++) if (has(w[k], all)) return -4
+    return 0
+  }
+  BEGIN { n = split(q, group, "\036"); skip = split(away, no, "\036"); says = split(exact, phrase, "\036"); without[neg] = 1 }
+  FILENAME ~ /nodes$/ { if ($1 == "e") effect[$2] = $3; next }
   {
-    name = tolower($2); head = name " " tolower($3) ($1 == "tool" ? " " tolower($9) : ""); keys = tolower($12)
-    all = head " " keys " " tolower($4) " " tolower($9) " " tolower($14)
+    name = tolower($2); head = name " " tolower($3) ($1 == "tool" ? " " tolower($9) : ""); keys = $1 == "tool" ? "" : tolower($12)
+    all = head " " tolower($12) " " tolower($4) " " tolower($9) " " tolower($14)
     sum = 0; hit = 0
     for (i = 1; i <= n; i++) if (p = one(group[i])) { sum += p; hit++ }
-    if (hit) print (hit == n ? 1 : 2) "\t" sum "\t" NR "\t" $0
-  }' $list | LC_ALL=C sort -t $'\t' -k1,1n -k2,2nr -k3,3n |
+    run = $8 != "" ? $8 : $2; sub(/ +$/, "", run)
+    if (finder != "" && run == finder && $1 != "tool") { hit = n; sum = 1000 }
+    if (!hit) next
+    for (i = 1; i <= says; i++) if (index(all, phrase[i])) sum += 4
+    for (i = 1; i <= skip; i++) sum += against(no[i])
+    if (mild && effect[run] != "" && effect[run] != "read") sum -= 4
+    print (hit == n ? 1 : 2) "\t" sum "\t" NR "\t" $0
+  }' $dir/nodes $list | LC_ALL=C sort -t $'\t' -k1,1n -k2,2nr -k3,3n |
   LC_ALL=C $awk -F '\t' '$1 == 1 || full < 3 { if ($1 == 1) full++; sub(/^[^\t]*\t[^\t]*\t[^\t]*\t/, ""); print }' > $dir/found
 if [[ ! -s $dir/found ]]; then
   FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= fzf --ansi -d $'\t' --with-nth=13 --filter="$3" < $list > $dir/found

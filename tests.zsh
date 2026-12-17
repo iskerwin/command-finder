@@ -349,7 +349,7 @@ assert 'cancel' 'demo ' "$LBUFFER"
 # The map: tools by domain, their commands, options, going back, and how typed text is split
 CF_HISTORY_MAX=200
 cat > $tmp/map.jsonl <<'E'
-{"type": "map", "home": "Everything", "other": "Rest", "words": ["发票", "整理"], "synonyms": [["打包", "压缩"]], "stop": ["帮我"]}
+{"type": "map", "home": "Everything", "other": "Rest", "words": ["发票", "整理"], "synonyms": [["打包", "压缩"]], "stop": ["帮我"], "intent": {"only": ["只"], "without": ["不", "不要"], "look": ["看"], "find": ["找"], "finder": "demo find"}}
 {"type": "tool", "domain": "Work", "name": "bills", "title": "Expenses", "desc": "sort, 打包", "insert": "demo bills ", "members": ["demo bills sort [-n]", "bills-old", "gone"], "keywords": ["票据"], "help": ["sort  files them"]}
 {"type": "tool", "domain": "Net", "name": "net", "title": "Network", "desc": "look", "members": ["net-ip"]}
 {"name": "demo bills sort [-n]", "desc": "打包发票", "path": "demo bills sort", "parent": "demo bills", "effect": "move", "options": [{"flag": "--until", "value": "month", "desc": "to a month"}, {"flag": "--kind", "preset": "软件", "desc": "software"}]}
@@ -417,6 +417,33 @@ print -r -- '{"type":"tool","domain":"D","name":"t","title":"T","desc":"d","memb
 {"name":"t new x","desc":"preset","under":"t new"}
 {"type":"keywords","name":"fn","keywords":["地址"]}' > $tmp/m2/feed
 cf::map_read $tmp/m2
+# Intents: 只 and 不 are read with the word after them; 找 and 看 put what changes something lower
+command mkdir -p $tmp/m3
+() {
+  local dir=$tmp/m3
+  print -r -- '{"type":"tool","domain":"D","name":"t","title":"T","desc":"d","keywords":["发票","打包"],"members":["t all"]}
+{"type":"map","home":"H","words":["发票","整理"],"synonyms":[["打包","压缩"]],"stop":["帮我"],"intent":{"only":["只"],"without":["不","不要","别"],"look":["看"],"find":["找"],"finder":"t find"}}
+{"name":"t all","path":"t all","effect":"move"}
+{"name":"t sort","path":"t sort","effect":"move"}
+{"name":"t pack <m>","path":"t pack","effect":"new"}
+{"name":"t list","path":"t list","effect":"read"}
+{"name":"t find [w]","path":"t find","effect":"read"}' > $dir/feed
+  cf::map_read $dir
+  local row='command\t%s\t%s\t\t\t\t\t%s\t\t\t\t%s\n'
+  { printf 'tool\tt\td\t\t\t\t\tt \tT\t\t\t发票 打包\n'
+    printf $row 't all' '整理发票并打包' 't all' '发票 打包'; printf $row 't sort' '只整理发票，不打包' 't sort' '发票'
+    printf $row 't pack <m>' '只打包已整理好的月份' 't pack ' '发票 打包'; printf $row 't list' '列出发票' 't list' '发票 别名'
+    printf $row 't find [w]' '按名称查找' 't find ' ''; } > $dir/view-H
+  cf::query_script > $dir/query.zsh
+  first() { zsh -f $dir/query.zsh $dir H "$1"; print -r -- "$(cut -f2 $dir/found | head -${2:-1} | paste -sd '|' -)"; }
+  assert 'intent: without one, the command before its tool' 't all' "$(first 打包发票)"
+  assert 'intent: 只' 't pack <m>' "$(first 只打包发票)"
+  assert 'intent: 只 … 不, and a description that says not to' 't sort' "$(first 只整理发票不要打包)"
+  assert 'intent: 找, the finder first, then what only reads' 't find [w]|t list' "$(first 找发票 2)"
+  assert 'intent: 看, what only reads first' 't list' "$(first 帮我看发票)"
+  assert 'intent: 别 in a word of its own' 't list' "$(first 别名)"
+  assert 'intent: the verb alone' 't find [w]' "$(first 找)"
+}
 assert 'map: an entry under a command' $'c\tt new\tt new x' "$(grep '^c.t new' $tmp/m2/nodes)"
 assert 'map: more words for a function' $'fn\t地址' "$(<$tmp/m2/map-more)"
 # CF_RUN_READ_ONLY: Ctrl-X runs what is known to read only; the rest goes on the command line

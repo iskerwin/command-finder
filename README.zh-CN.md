@@ -156,6 +156,7 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 - 条目写了 `under`（某个命令的 `path`）时，列在那个命令里面。`{"type": "keywords", "name": "net-ip", "keywords": ["address"]}` 给函数或 alias 补搜索词。
 - 不属于任何工具的放在 `other` 标签。没有 `tool` 行时，只有按类型的列表。
 - 中文等不用空格分词的文字，按 `words` 取最长的词切开；`synonyms` 里的词可以互相代替，`stop` 里的词丢掉，所以词序不影响结果。
+- `map` 行的 `intent` 列出表示意图的词：`{"only": ["只"], "without": ["不"], "look": ["看"], "find": ["找"], "finder": "tidy find"}`。`only`、`without` 和后面的词连起来，按说明里的写法找（「只打包」先找只打包的命令）；`look`、`find` 让 `effect` 会改东西的条目靠后，`find` 还把 `finder` 排在最前。
 
 设 `CF_RUN_READ_ONLY=1` 后，Ctrl-X 只直接运行确定不改东西、也没有参数要填的：写了 `"effect": "read"` 的条目，和工具在 `reads` 里列出的名字。其余改为填到命令行。
 

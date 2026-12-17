@@ -156,6 +156,7 @@ With many entries, a feed can also say which tool each one belongs to. The picke
 - An entry with `under` (a command's `path`) is listed inside that command. `{"type": "keywords", "name": "net-ip", "keywords": ["address"]}` adds search words to a function or alias.
 - What no tool has goes into the `other` tab. Without `tool` lines the picker has only the lists by type.
 - Text in a language without spaces is cut into the `words` (longest first), `synonyms` stand in for each other and `stop` words are dropped, so word order does not matter.
+- `intent` in the `map` line lists words that say what is wanted: `{"only": ["只"], "without": ["不"], "look": ["看"], "find": ["找"], "finder": "tidy find"}`. `only` and `without` are read with the word after them, the way a description would say it (「只打包」 finds the command that only packs). `look` and `find` put entries whose `effect` changes something lower; `find` puts the `finder` first.
 
 Set `CF_RUN_READ_ONLY=1` to let Ctrl-X run only what is known to change nothing: entries with `"effect": "read"` and the names a tool lists in `reads`, with no argument left to type. Anything else goes on the command line instead.
 
